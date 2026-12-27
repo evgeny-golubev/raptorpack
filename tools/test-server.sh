@@ -537,6 +537,20 @@ if err then error(err) end" >/dev/null || return 1
 	wait_cli_log "routine run --no-wait -- Triage"
 }
 
+# The help opens with the ? of a US keyboard and closes with Escape; the footer
+# stays at the bottom.
+smoke_fed_help() {
+	draws_golden one_agent || return 1
+	wait_capture "$SIDE" "? help · ↑↓ select" || return 1
+	rx "do" -s "$S" -e "
+local _, err = rex.call('client.key', { session_id = '$S', block_id = '$SIDE', key = {
+	key = 'slash', mods = 'shift', consumed_mods = 'shift', text = '?', unshifted_codepoint = 47, composing = false, action = 'press' } })
+if err then error(err) end" >/dev/null || return 1
+	wait_capture "$SIDE" "Fold or unfold the box" || return 1
+	press "$S" "$SIDE" escape || return 1
+	draws_golden one_agent
+}
+
 # routines draws its golden; the keys and clicks run the CLI for the selected
 # routine, and + asks for a new one. cli.fail goes on every path.
 smoke_fed_routines() {
@@ -1107,6 +1121,7 @@ check timing_fed_redraw chat_talk
 check smoke_fed_hub
 check timing_fed_redraw hub_runs
 check smoke_fed_routines
+check smoke_fed_help
 check smoke_routine_form
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts

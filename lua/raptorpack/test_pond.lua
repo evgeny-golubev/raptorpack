@@ -26,6 +26,7 @@ local modules = {
 	"view",
 	"tabs",
 	"settings_page",
+	"help_page",
 	"sidecar",
 	"pond_sprites",
 	"pond_scene",

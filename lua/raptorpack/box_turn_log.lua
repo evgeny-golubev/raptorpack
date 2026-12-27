@@ -233,16 +233,24 @@ local function groups(log)
 	return out
 end
 
+-- Lines LOG keeps when the boxes above it fill the screen.
+M.LOG_MIN = 3
+
 --- The session log, newest at the bottom: HH:MM once per minute, explore
 --- bursts collapsed, identical repeats as ×N. `colours` has the agent
---- theme's accent and subagent colours as styles.
-function M.log(data, cols, colours, folded, focus)
+--- theme's accent and subagent colours as styles. With `height`, only the
+--- newest lines that fit in so many rows, with the empty one above the box.
+function M.log(data, cols, colours, folded, focus, height)
 	local log = data and type(data.log) == "table" and data.log or {}
 	if #log == 0 then
 		return {}
 	end
 	local th = colours or default_colours
 	local grouped = groups(log)
+	if height then
+		local lines = math.max(M.LOG_MIN, height - (cols < f.box_min and 2 or 3))
+		grouped = { unpack(grouped, math.max(1, #grouped - lines + 1)) }
+	end
 	local out = {}
 	f.section(out, cols, grey, "LOG", { { tostring(#log), dim } }, function(n)
 		local rows, last_hm = {}, nil

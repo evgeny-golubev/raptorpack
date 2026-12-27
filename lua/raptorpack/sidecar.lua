@@ -2,7 +2,7 @@
 -- its window under <state>/snap/ (snap.lua). It never changes Rex itself:
 -- clicks run the raptorpack CLI, and the daemon acts. Folded boxes are kept
 -- by id in self.state.folded and the scroll offset in self.state.scroll; the
--- Settings page shows while self.cache.page is set. self.cache.picked is the
+-- Settings page or the help shows while self.cache.page is set. self.cache.picked is the
 -- member just picked, until a snapshot selects it or lacks it, its select
 -- fails, or a snapshot comes after its select's answer (self.cache.answered).
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
@@ -17,6 +17,7 @@ local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
 local tabs = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
+local help_page = require("extensions.raptorpack.help_page")
 local format = require("extensions.raptorpack.format")
 local agents_open = require("extensions.raptorpack.box_agents_open")
 local box_chat = require("extensions.raptorpack.box_chat")
@@ -312,11 +313,11 @@ local function stop_ticker(self)
 	end
 end
 
-local function toggle_page(self, open)
-	if open == nil then
-		open = not self.cache.page
-	end
-	self.cache.page = open and { row = 1 } or nil
+--- Opens page `kind`, "settings" or "help", or closes it when it shows;
+--- closes any page without `kind`.
+local function toggle_page(self, kind)
+	local page = self.cache.page
+	self.cache.page = kind and not (page and page.kind == kind) and { kind = kind, row = 1 } or nil
 	self:redraw()
 end
 
@@ -470,18 +471,21 @@ end
 -- Rows a wheel notch scrolls.
 local wheel_rows = 3
 
---- Scrolls the shown tab to row offset `to`, kept within the rows the last
---- draw had.
-local function scroll_to(self, to)
+--- What keeps the scroll offset of the page or tab that shows.
+local function scroller(self)
 	local _, _, ts = active(self)
-	ts = ts or self.state
-	ts.scroll = math.max(0, math.min(self.cache.bottom or 0, to))
+	return self.cache.page or ts or self.state
+end
+
+--- Scrolls what shows to row offset `to`, kept within the rows the last draw
+--- had.
+local function scroll_to(self, to)
+	scroller(self).scroll = math.max(0, math.min(self.cache.bottom or 0, to))
 	self:redraw()
 end
 
 local function scrolled(self)
-	local _, _, ts = active(self)
-	return (ts or self.state).scroll or 0
+	return scroller(self).scroll or 0
 end
 
 local function page_rows(self)
@@ -657,17 +661,48 @@ local session_keys = {
 -- Keys the sidecar keeps on every tab, as they scroll it.
 local scroll_keys = { pageup = true, pagedown = true, home = true, ["end"] = true }
 
+local function press_help(self, name)
+	if name == "up" or name == "down" then
+		scroll_to(self, scrolled(self) + (name == "up" and -1 or 1))
+	elseif scroll_keys[name] then
+		session_keys[name](self)
+	end
+end
+
+--- The keys that work now, for the Session tab's footer.
+local function footer_keys(self)
+	local data = view.data(self.cache.env)
+	local routine = self.cache.routine and box_routines.find(data, self.cache.routine)
+	local run = self.cache.hub_run and run_of(self, self.cache.hub_run)
+	if routine then
+		local skip = routine.state == "missed" and "x skip" or nil
+		return { "Enter open", box_routines.space_hint(routine), "r run", skip }
+	elseif run then
+		local keys = run.open and { "Enter show or hide" } or {}
+		keys[#keys + 1] = run.state == "running" and "x stop" or nil
+		return keys
+	elseif self.cache.held then
+		return { "Enter answer", "x cancel" }
+	end
+	local keys = { "[ ] box", "z fold" }
+	return members(self)[1] and format.concat({ "↑↓ select", "Enter go" }, keys) or keys
+end
+
 local function press(self, name)
 	if name == "tab" then
 		switch(self, 1)
 	elseif name == "shift+tab" then
 		switch(self, -1)
 	elseif name == "," then
-		toggle_page(self)
+		toggle_page(self, "settings")
+	elseif name == "?" and not active(self) then
+		toggle_page(self, "help")
 	elseif name == "escape" then
-		toggle_page(self, false)
+		toggle_page(self)
 	elseif name == "+" then
 		box_routines.ask_add(self, run_cli)
+	elseif self.cache.page and self.cache.page.kind == "help" then
+		press_help(self, name)
 	elseif self.cache.page then
 		local key = settings_page.keys[name]
 		if key then
@@ -723,7 +758,8 @@ local bindable = {
 	{ "tab", "Next Tab" },
 	{ "shift+tab", "Previous Tab" },
 	{ ",", "Settings" },
-	{ "escape", "Close Settings" },
+	{ "?", "Help" },
+	{ "escape", "Close Settings or Help" },
 	{ "up", "Select Previous" },
 	{ "down", "Select Next" },
 	{ "enter", "Open or Go to Selected" },
@@ -776,7 +812,8 @@ local function start_ticker(self)
 end
 
 --- The Session rows and the gear's index in them, if it isn't on the tab bar.
-local function session_rows(self, cols, no_gear)
+--- LOG fits in `height` rows.
+local function session_rows(self, cols, no_gear, height)
 	local t = self.cache.toast
 	return view.rows(self.cache.env, cols, {
 		folded = self.state.folded,
@@ -788,6 +825,7 @@ local function session_rows(self, cols, no_gear)
 		held = self.cache.held,
 		run = self.cache.hub_run,
 		routine = self.cache.routine,
+		height = height,
 	})
 end
 
@@ -820,16 +858,33 @@ M.type = {
 				format.print_row(frame, y + top, rows[y + from])
 			end
 		end
+		-- Keeps the last row for `row`, which stays while the rest scrolls.
+		local function put_footer(row)
+			if height > 1 then
+				drawn[top + height] = row
+				format.print_row(frame, top + height, row)
+				height = height - 1
+			end
+		end
 		if self.cache.page then
 			if cols < 1 then
 				return
 			end
-			local page, items = self.cache.page, settings_items(self)
-			local rows = settings_page.rows(page, items, cols)
+			local page, rows = self.cache.page, nil
+			if page.kind == "help" then
+				rows = help_page.rows(cols, #list > 1)
+				put_footer(help_page.footer(cols, { "↑↓ scroll" }, "Esc close"))
+			else
+				rows = settings_page.rows(page, settings_items(self), cols)
+			end
 			local t = self.cache.toast
 			local header = view.sidecar_header(view.data(self.cache.env), cols, top > 0)
-			self.cache.gear_row = top == 0 and 1 or nil
-			show(format.concat({ header }, view.notices(cols, nil, t and t.text), rows), 0)
+			rows = format.concat({ header }, view.notices(cols, nil, t and t.text), rows)
+			self.cache.bottom, self.cache.height = math.max(0, #rows - height), height
+			local scroll = math.min(page.scroll or 0, self.cache.bottom)
+			page.scroll = scroll
+			self.cache.gear_row = top == 0 and scroll == 0 and 1 or nil
+			show(rows, scroll)
 			return
 		end
 		local t, mod, ts = active(self)
@@ -867,7 +922,8 @@ M.type = {
 			show(shown, 0)
 			return
 		end
-		local rows, gear = session_rows(self, cols, top > 0)
+		put_footer(help_page.footer(cols, footer_keys(self)))
+		local rows, gear = session_rows(self, cols, top > 0, height)
 		local boxes = {}
 		-- The rows to keep in view: the selected routine's or the focused title.
 		local routine, from, to = self.cache.reveal == "routine", nil, nil
@@ -916,7 +972,7 @@ M.type = {
 			if not ev then
 				return
 			end
-			if ev.kind == "wheel" and ev.dy and not self.cache.page then
+			if ev.kind == "wheel" and ev.dy and not (self.cache.page and self.cache.page.kind == "settings") then
 				self.cache.click = nil
 				scroll_to(self, scrolled(self) + ev.dy * wheel_rows)
 				return
@@ -927,23 +983,31 @@ M.type = {
 			-- The gear is the header's last cell; the one before it counts too,
 			-- so it is easier to hit.
 			if ev.y == self.cache.gear_row and ev.x >= (self.cache.width or 0) - 1 then
-				toggle_page(self)
+				toggle_page(self, "settings")
 				return
 			end
 			if ev.y == 1 and self.cache.bar then
 				self.cache.click = nil
 				local hit = tabs.hit(self.cache.bar, ev.x)
 				if hit == view.gear_span.id then
-					toggle_page(self)
+					toggle_page(self, "settings")
 				elseif hit then
 					show_tab(self, hit)
 				end
 				return
 			end
+			local drawn = (self.cache.drawn or {})[ev.y]
+			if drawn and drawn.help then
+				self.cache.click = nil
+				toggle_page(self, "help")
+				return
+			end
 			local t, mod, ts = active(self)
 			if self.cache.page then
-				local row = (self.cache.drawn or {})[ev.y]
-				set(self, settings_page.click(self.cache.page, settings_items(self), row))
+				if self.cache.page.kind == "help" then
+					return
+				end
+				set(self, settings_page.click(self.cache.page, settings_items(self), drawn))
 				return
 			elseif t then
 				local i = (self.cache.tab_rows or {})[ev.y]

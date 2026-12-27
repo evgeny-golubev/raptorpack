@@ -292,6 +292,8 @@ end
 
 function tests.log_every_kind()
 	for _, cols in ipairs({ 40, 80 }) do
+		local short = box.log(every_kind(), cols, nil, nil, nil, 10)
+		equal(#short, 10, "a log of 10 rows")
 		golden(box.log(every_kind(), cols), framed(cols, "LOG", "23", log_lines(cols)), "log." .. cols)
 	end
 	local rows = box.log(every_kind(), 60)

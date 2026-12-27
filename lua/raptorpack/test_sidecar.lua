@@ -26,6 +26,7 @@ local modules = {
 	"view",
 	"tabs",
 	"settings_page",
+	"help_page",
 	"tab_changes",
 	"tab_tasks",
 }
@@ -626,7 +627,7 @@ function tests.scroll_clamps()
 	local bottom = b.cache.bottom
 	assert(bottom > 0, "claude_session is taller than 20 rows")
 	press(b, "pagedown")
-	equal(b.state.scroll, math.min(bottom, 19), "page down")
+	equal(b.state.scroll, math.min(bottom, 18), "page down")
 	press(b, "end")
 	equal(b.state.scroll, bottom, "end")
 	press(b, "pagedown")
@@ -1537,7 +1538,7 @@ end
 --- selected. `change` may edit the data first.
 local function routines_ready(change)
 	local b = ready()
-	st.height = 24
+	st.height = 25
 	publish(11, 101, function(env)
 		env.data = real.json.decode(read_fixture("routines")).data
 		if change then
@@ -1897,6 +1898,107 @@ function tests.close_stops_polling()
 	st.def.close(b)
 	equal(st.poller.stopped, true, "poller stopped")
 	equal(st.locator.stopped, true, "locator stopped")
+end
+
+function tests.help_opens_scrolls_and_closes()
+	local b = ready()
+	local _, lines = draw(b)
+	has(lines[20], "? help · ↑↓ select · Enter go", "the footer is the last row")
+	press(b, "?")
+	_, lines = draw(b)
+	has(table.concat(lines, "\n"), "╭ MOVE", "the first section")
+	has(lines[20], "Esc close · ↑↓ scroll", "its footer")
+	equal(table.concat(lines, "\n"):find("The next tab", 1, true), nil, "one tab: no keys for tabs")
+	press(b, "end")
+	has(draw(b), "Wheel", "the end of the last section")
+	equal(b.state.scroll, 0, "the Session tab's scroll stays")
+	press(b, "up")
+	local scroll = b.cache.page.scroll
+	st.def.on.mouse(b, { kind = "wheel", dy = -1, x = 1, y = 5 })
+	equal(b.cache.page.scroll, scroll - 3, "the wheel scrolls it")
+	draw(b)
+	click(b, 5, 5)
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "nothing runs under the help")
+	press(b, "?")
+	equal(b.cache.page, nil, "? closes it")
+	draw(b)
+	click(b, 2, 20)
+	equal(b.cache.page.kind, "help", "a click on the footer opens it")
+	press(b, ",")
+	has(draw(b), "SETTINGS", ", goes on to the settings")
+	press(b, "?")
+	draw(b)
+	click(b, 2, 20)
+	equal(b.cache.page, nil, "a click on its footer closes it")
+	press(b, "?")
+	press(b, "escape")
+	equal(b.cache.page, nil, "so does escape")
+end
+
+function tests.help_fits_any_width_and_names_tab_keys()
+	local b = ready()
+	st.height = 100
+	press(b, "?")
+	for _, cols in ipairs({ 60, 40, 24, 12 }) do
+		local _, lines = draw(b, cols)
+		for _, line in ipairs(lines) do
+			equal(real.text.width(line) <= cols, true, "a row of " .. cols .. " cells: " .. line)
+		end
+	end
+	publish(12, 102, function(env)
+		env.data.settings = real.json.decode(changes_repo).data.settings
+		for _, s in ipairs(env.data.settings) do
+			s.value = s.key == "plugins.changes" or s.value
+		end
+	end)
+	poll()
+	has(draw(b), "The next tab", "several tabs: their keys")
+	press(b, "escape")
+	press(b, "tab")
+	press(b, "?")
+	equal(b.cache.page, nil, "no help on another tab")
+end
+
+function tests.footer_names_the_selected_rows_keys()
+	local b = routines_ready()
+	down_to_routine(b, "Triage")
+	local _, lines = draw(b, 60)
+	has(lines[25], "? help · Enter open · Space switch off · r run · x skip", "a missed routine")
+	b = held_ready()
+	press(b, "down")
+	has(draw(b), "? help · Enter answer · x cancel", "a held request")
+	b = hub_ready()
+	press(b, "down")
+	has(draw(b), "Enter show or hide · x stop", "a run")
+end
+
+function tests.log_fits_the_screen()
+	local b = ready()
+	local function show(height, seq, n)
+		st.height = height
+		publish(seq, 101, function(env)
+			env.data.turn = { at = 1798018100, ms = 1000 }
+			env.data.log = {}
+			for i = 1, n do
+				env.data.log[i] = { id = i, who = "main", kind = "cmd", text = "step " .. i, at = 1798018000 }
+			end
+		end)
+		poll()
+		return select(2, draw(b))
+	end
+	local lines = show(40, 11, 90)
+	has(lines[38], "step 90", "the newest one ends the page")
+	has(lines[39], "╰", "over the footer")
+	equal(b.cache.bottom, 0, "nothing to scroll")
+	lines = show(40, 12, 2)
+	has(table.concat(lines, "\n"), "step 1", "a short log shows whole")
+	show(10, 13, 90)
+	press(b, "end")
+	local text = draw(b)
+	has(text, "step 88", "a full screen keeps three lines")
+	equal(text:find("step 87", 1, true), nil, "and no more")
 end
 
 local names = {}

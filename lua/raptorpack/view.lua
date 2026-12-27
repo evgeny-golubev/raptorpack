@@ -196,7 +196,8 @@ local function boxes(out, data, m, cols, o)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
 	local routines = box_routines.box(data, cols, folded, focus, o.routine)
 	local list = { agents, open, routines, chat }
-	if filled(data.turn) or filled(data.gate) then
+	local with_log = filled(data.turn) or filled(data.gate)
+	if with_log then
 		list = {
 			gate_plan.gate(data, cols, folded, focus),
 			gate_plan.plan(data, cols, accent, folded, focus),
@@ -205,12 +206,17 @@ local function boxes(out, data, m, cols, o)
 			routines,
 			turn_log.receipt(data, cols, now, accent, folded, focus),
 			chat,
-			turn_log.log(data, cols, { accent = accent, agent = { fg = th.agent } }, folded, focus),
 		}
 	end
 	table.insert(list, 1, box_main.box(data, cols, now, folded, focus))
 	for _, rows in ipairs(list) do
 		for _, row in ipairs(rows) do
+			out[#out + 1] = row
+		end
+	end
+	if with_log then
+		local colours = { accent = accent, agent = { fg = th.agent } }
+		for _, row in ipairs(turn_log.log(data, cols, colours, folded, focus, o.height and o.height - #out)) do
 			out[#out + 1] = row
 		end
 	end
@@ -234,6 +240,7 @@ end
 ---   held     the selected held request's number, reversed in OPEN
 ---   run      the selected Hub run's id, reversed in AGENTS
 ---   routine  the selected routine's name, reversed in ROUTINES
+---   height   the screen's rows: LOG shows only the lines that fit in them
 function M.rows(env, cols, o)
 	if cols < 1 then
 		return {}
