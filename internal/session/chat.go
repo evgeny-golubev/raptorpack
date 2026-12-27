@@ -28,7 +28,7 @@ type ChatLine struct {
 	State threads.RequestState `json:"state,omitempty"`
 	At    int64                `json:"at"`
 	Text  string               `json:"text,omitempty"`
-	Full  string               `json:"full,omitempty"` // more of a cut Text, not in a Snapshot's JSON
+	Full  string               `json:"full,omitempty"` // more of a cut Text
 }
 
 // Held is a request that its agent left to the user.

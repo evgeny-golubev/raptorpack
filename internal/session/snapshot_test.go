@@ -163,6 +163,10 @@ func TestSnapshotStaysSmall(t *testing.T) {
 	for i := range s.Settings {
 		s.Settings[i].Choices = nil
 	}
+	// SetChat leaves no control characters but line breaks in Full.
+	for i := range s.Talk.Chat {
+		s.Talk.Chat[i].Full = strings.Repeat("\n", maxFull)
+	}
 	data, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)

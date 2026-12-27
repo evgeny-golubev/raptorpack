@@ -153,6 +153,8 @@ const (
 	maxChangesText  = 100
 	maxChangesBytes = 20 << 10
 
+	maxFullBytes = 64 << 10 // of all posts' Full, the newest first
+
 	listed       = 8 // tests and failed commands
 	familyChecks = 5
 
@@ -320,8 +322,15 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	s.Talk.Error = cut(s.Talk.Error, maxQuestion)
 	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) {
 		short(&l.From, &l.To, &l.Text)
-		l.Full = "" // only the Dashboard opens posts
 	})
+	room := maxFullBytes
+	for i := len(s.Talk.Chat) - 1; i >= 0; i-- {
+		l := &s.Talk.Chat[i]
+		if len(l.Full) > room {
+			l.Full = ""
+		}
+		room -= len(l.Full)
+	}
 	s.Talk.Held = limited(firstN(s.Talk.Held, MaxHeld), func(h *Held) {
 		short(&h.Name, &h.From)
 		h.Why = cut(h.Why, maxQuestion)

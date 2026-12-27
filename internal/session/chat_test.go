@@ -136,13 +136,30 @@ func TestChatCutQuestion(t *testing.T) {
 	equal(t, "and its first reply", got[1], 2)
 }
 
+func TestSnapshotKeepsTheNewestFull(t *testing.T) {
+	var found []threads.Post
+	for i := range 20 {
+		found = append(found, chatSay(int64(i+1), chatUser, strings.Repeat("é", 4000)))
+	}
+	s := chatOf(found)
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Snapshot
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	// 64 KB hold eight of 8,000 bytes.
+	for i, l := range got.Talk.Chat {
+		equal(t, fmt.Sprint("post ", l.Post, " has its whole text"), l.Full != "", i >= 12)
+	}
+	equal(t, "the shared one stays", s.Talk.Chat[0].Full != "", true)
+}
+
 func TestChatFull(t *testing.T) {
 	line := func(text string) ChatLine {
 		s := chatOf([]threads.Post{chatSay(1, chatUser, text)})
-		data, err := json.Marshal(s)
-		if err != nil || strings.Contains(string(data), `"full"`) {
-			t.Errorf("the sidecar's snapshot has full, or fails with %v", err)
-		}
 		return s.Talk.Chat[0]
 	}
 	words := strings.TrimSpace(strings.Repeat("word ", 80))
