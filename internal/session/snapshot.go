@@ -145,7 +145,7 @@ const (
 	MaxHeld      = 10
 	maxTasks     = 100
 	maxLog       = 300 // the same
-	maxSettings  = 10
+	maxSettings  = 20
 	maxScopes    = 4
 	// The other fields at their limits leave little room for Changes: their texts are
 	// shorter, and files go once all of its JSON is over the budget. Paths stay whole:

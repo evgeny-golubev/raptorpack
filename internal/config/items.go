@@ -31,12 +31,17 @@ func Items(c Config) []Item {
 	}
 	for _, tab := range []struct{ name, label string }{
 		{"changes", "Changes tab"}, {"tasks", "Tasks tab"}, {"reminders", "Reminders tab"},
+		{"prompts", "Prompts tab"},
 	} {
 		items = append(items, Item{
 			Key: TabPrefix + tab.name, Label: tab.label, Kind: "bool", Value: slices.Contains(c.Plugins, tab.name),
 		})
 	}
 	return append(items,
+		Item{
+			Key: "prompts.storage", Label: "Prompts kept in", Kind: "choice", Value: string(c.Prompts.Storage),
+			Choices: []string{string(SQLite), string(Notes)},
+		},
 		Item{
 			Key: "dashboard.open", Label: "Dashboard opens in", Kind: "choice", Value: string(c.Dashboard.Open),
 			Choices: []string{string(Float), string(Tab)},

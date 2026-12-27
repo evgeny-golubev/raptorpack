@@ -15,6 +15,8 @@ func TestItemsOfDefaults(t *testing.T) {
 		{Key: "plugins.changes", Label: "Changes tab", Kind: "bool", Value: false},
 		{Key: "plugins.tasks", Label: "Tasks tab", Kind: "bool", Value: false},
 		{Key: "plugins.reminders", Label: "Reminders tab", Kind: "bool", Value: false},
+		{Key: "plugins.prompts", Label: "Prompts tab", Kind: "bool", Value: false},
+		{Key: "prompts.storage", Label: "Prompts kept in", Kind: "choice", Value: "sqlite", Choices: []string{"sqlite", "notes"}},
 		{Key: "dashboard.open", Label: "Dashboard opens in", Kind: "choice", Value: "float", Choices: []string{"float", "tab"}},
 		{Key: "pond.auto_show", Label: "Pond auto-show", Kind: "bool", Value: true},
 		{Key: "resume.enabled", Label: "Resume after a Rex restart", Kind: "bool", Value: true},
@@ -69,6 +71,8 @@ func TestParse(t *testing.T) {
 		{key: "resume.mode", text: "bogus", err: "resume.mode must be allow_full, allow_name, any_full"},
 		{key: "resume.enabled", text: "off", want: false},
 		{key: "pond.auto_show", text: "on", want: true},
+		{key: "prompts.storage", text: "notes", want: "notes"},
+		{key: "prompts.storage", text: "icloud", err: "prompts.storage must be sqlite, notes"},
 	} {
 		got, err := Parse(tc.key, tc.text)
 		if tc.err != "" {
@@ -108,7 +112,7 @@ func TestItemJSON(t *testing.T) {
 		}
 	}
 	for i, want := range map[int]string{
-		5: `{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]}`,
+		7: `{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]}`,
 	} {
 		data, err := json.Marshal(items[i])
 		if err != nil || string(data) != want {
@@ -126,7 +130,7 @@ func TestItemsOfAConfigWithoutResume(t *testing.T) {
 		t.Errorf("resume = %+v, want the defaults", c.Resume)
 	}
 	var got []string
-	for _, item := range Items(c)[5:] {
+	for _, item := range Items(c)[7:] {
 		got = append(got, fmt.Sprintf("%s=%v", item.Key, item.Value))
 	}
 	if want := "dashboard.open=tab pond.auto_show=false resume.enabled=true resume.mode=allow_full"; strings.Join(got, " ") != want {

@@ -93,7 +93,7 @@ function tests.item_rows_carry_their_item()
 		end
 		equal(
 			table.concat(found, " "),
-			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders 6:Dashboard 7:Pond 8:Resume 9:Resume",
+			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders 6:Prompts 7:Prompts 8:Dashboard 9:Pond 10:Resume 11:Resume",
 			cols .. " columns: item rows"
 		)
 	end
@@ -108,9 +108,13 @@ function tests.choice_rows()
 			found[#found + 1] = text(row):gsub("│", ""):gsub("%s+", " "):match("^ ?(.-) ?$")
 		end
 	end
-	equal(table.concat(found, "|"), "Dashboard opens in float|Resume programs allow_full", "choice rows")
-	local open = items[6]
-	equal(open.key, "dashboard.open", "the sixth item")
+	equal(
+		table.concat(found, "|"),
+		"Prompts kept in sqlite|Dashboard opens in float|Resume programs allow_full",
+		"choice rows"
+	)
+	local open = items[8]
+	equal(open.key, "dashboard.open", "the eighth item")
 	equal(page.change(open, "right"), "tab", "→ on dashboard.open")
 	equal(page.change(open, "left"), "tab", "← on the first choice wraps to the last")
 end

@@ -37,6 +37,8 @@ func TestSettingsList(t *testing.T) {
 		`{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":false},` +
 		`{"key":"plugins.tasks","label":"Tasks tab","kind":"bool","value":false},` +
 		`{"key":"plugins.reminders","label":"Reminders tab","kind":"bool","value":false},` +
+		`{"key":"plugins.prompts","label":"Prompts tab","kind":"bool","value":false},` +
+		`{"key":"prompts.storage","label":"Prompts kept in","kind":"choice","value":"sqlite","choices":["sqlite","notes"]},` +
 		`{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]},` +
 		`{"key":"pond.auto_show","label":"Pond auto-show","kind":"bool","value":true},` +
 		`{"key":"resume.enabled","label":"Resume after a Rex restart","kind":"bool","value":true},` +

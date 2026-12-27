@@ -21,6 +21,7 @@ type Config struct {
 	Dashboard Dashboard `toml:"dashboard"`
 	Pond      Pond      `toml:"pond"`
 	Resume    Resume    `toml:"resume"`
+	Prompts   Prompts   `toml:"prompts"`
 }
 
 type Log struct {
@@ -118,6 +119,27 @@ func (o *Open) UnmarshalText(text []byte) error {
 	return fmt.Errorf("must be float or tab, not %q", text)
 }
 
+type Prompts struct {
+	Storage Storage `toml:"storage"`
+}
+
+// Storage is where the Prompts tab keeps its prompts.
+type Storage string
+
+const (
+	SQLite Storage = "sqlite"
+	Notes  Storage = "notes" // the folder Prompts in Apple Notes
+)
+
+func (s *Storage) UnmarshalText(text []byte) error {
+	switch storage := Storage(text); storage {
+	case SQLite, Notes:
+		*s = storage
+		return nil
+	}
+	return fmt.Errorf("must be sqlite or notes, not %q", text)
+}
+
 // Plugins are the names of the sidecar's plugins, in the order of their tabs.
 type Plugins []string
 
@@ -147,7 +169,7 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 func Defaults() Config {
 	return Config{
 		Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true},
-		Resume: Resume{Enabled: true, Mode: AllowFull},
+		Resume: Resume{Enabled: true, Mode: AllowFull}, Prompts: Prompts{Storage: SQLite},
 	}
 }
 

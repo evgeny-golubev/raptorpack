@@ -7,6 +7,8 @@ SETTINGS
   Changes tab        off
   Tasks tab          off
   Reminders tab      off
+  Prompts tab        off
+  Prompts kept in sqlite
   Dashboard opens… float
   Pond auto-show      on
   Resume after a Rex… on
