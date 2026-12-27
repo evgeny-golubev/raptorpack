@@ -696,7 +696,7 @@ move from 2.0. The table of items and the rules for all of them are in
 "Installing", and "Moving from 1.x" and "Update" have the rest.
 
 **Items.** `bin-link` is new in 2.5, and `switch-from-1x`, `rex-plugin` and
-`claude-plugin` changed. 2.6.1 dropped the switch from RaptorPack 3: setup takes it out of
+`claude-plugin` changed. 2.7 dropped the switch from RaptorPack 3: setup takes it out of
 `installed.json`, and the line that it switched off in `init.lua` stays off.
 
 - `rex-plugin` is unavailable, and an installed one stays as it is, when Rex Server
@@ -2353,7 +2353,7 @@ starts the daemon first, and turning the setting off later closes nothing.
 | 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
 | 7 Release | Docs, pictures and the release |
 
-All of 2.5 is released, and so is 2.6. 2.6 had one plan, `docs/plans/completed/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
+All of 2.5 is released, and so are 2.6 and 2.7. 2.6 had one plan, `docs/plans/completed/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 
 Rules for the plans: a task lists every file it touches, shared ones such as
 `go.mod`, `Makefile`, `internal/cli/cli.go`, `internal/wire/wire.go` and

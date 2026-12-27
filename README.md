@@ -11,12 +11,12 @@ better home for coding agents on macOS. It works with
 Cursor's CLI (`cursor-agent`).
 
 > [!IMPORTANT]
-> **RaptorPack 2.6 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> **RaptorPack 2.7 needs Rex Server 1.1 or later,** which isn't in a stable Rex
 > yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. `rex server status` shows your version.
 >
 > - **On the stable Rex, use RaptorPack 2.0.0.**
->   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.6.
-> - **For 2.6,** choose the Snapshot channel in Rex's settings. On an older server, setup
+>   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.7.
+> - **For 2.7,** choose the Snapshot channel in Rex's settings. On an older server, setup
 >   leaves the Rex plugin out and tells you to update Rex.
 >
 > **Still on rex-extensions 1.x?** `main` is RaptorPack now, so a `git pull` in
@@ -108,8 +108,8 @@ Keep the folder: the hooks run the program in it.
   the Dashboard, the crabs and the hooks work.
 - **What 2.0.0 lacks:** routines, coming back after a restart, and the newer Dashboard. See
   [its README](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/README.md).
-- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.6.
-- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.6's.
+- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.7.
+- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.7's.
   Add 2.0.0's yourself:
 
   ```sh
@@ -679,7 +679,7 @@ claude plugin install rex-skill-eval@rex-extensions
 
 ## Coming from 2.0
 
-Update Rex first: 2.6 needs Rex Server 1.1 or later, and its sidecar doesn't work
+Update Rex first: 2.7 needs Rex Server 1.1 or later, and its sidecar doesn't work
 on an older one. Until you can, stay on 2.0.0. Then:
 
 ```sh
@@ -732,8 +732,8 @@ new plugin. Hub agents keep running.
 - `raptorpack update` looks up GitHub's latest release. If that is newer, it
   installs it itself: through Homebrew when that installed RaptorPack, or else
   as a download whose checksum it checks.
-- Going back to 2.5 after 2.6 needs a copy of the database from before, see the
-  [changelog](CHANGELOG.md).
+- Going back to 2.5 after a newer version needs a copy of the database from before,
+  see the [changelog](CHANGELOG.md).
 - If it says that it can't find the latest release, it changed nothing. Run
   `raptorpack setup` instead, which refreshes everything too.
 - `raptorpack update --check` only says what's new.

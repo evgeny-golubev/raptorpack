@@ -3,18 +3,35 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.7.0 — unreleased
+## v2.7.0 — 2026-12-27
 
-- **A Prompts tab in the sidecar** keeps the texts you give your agents again and
-  again. Search them, put one into the selected agent's input or send it, copy, add,
-  edit and delete. Turn it on with `raptorpack settings set plugins.prompts on`.
-- **Prompts are kept in SQLite or in Apple Notes**, in the folder "Prompts". The
-  setting is `prompts.storage`. [How it works](README.md#prompts).
-- **`raptorpack prompts`** lists, adds, edits, copies and deletes them from a shell.
-- **Before you go back to 2.6**, remove the `[prompts]` table and `"prompts"` in
-  `plugins` from `~/.config/raptorpack/config.toml`: 2.6 refuses settings it doesn't
-  know.
+The sidecar gets a Prompts tab for the texts you give your agents again and again.
 
+> [!IMPORTANT]
+> **RaptorPack 2.7 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. **On the stable Rex, use RaptorPack
+> 2.0.0.** [How to install it](README.md#on-the-stable-rex-raptorpack-200). For 2.7, choose
+> the Snapshot channel in Rex's settings.
+>
+> **Coming from 2.5 or older?** Read [2.6.0's notes](#v260--2026-12-27) first: the
+> database changes, so make a copy if you may want to go back.
+
+### What's new
+
+- **A Prompts tab in the sidecar.** Search your prompts, put one into the selected
+  agent's input or send it, copy, add, edit and delete. Turn it on with
+  `raptorpack settings set plugins.prompts on`. [How it works →](README.md#prompts)
+- **Prompts are kept in SQLite or in Apple Notes,** in the folder "Prompts". The
+  setting is `prompts.storage`.
+- **`raptorpack prompts`** lists, adds, edits, copies and deletes them from a shell, for
+  you and your agents.
+- **RaptorPack has a website:** <https://evgeny-golubev.github.io/raptorpack/>
+
+### Good to know
+
+- Before you go back to 2.6, remove the `[prompts]` table from
+  `~/.config/raptorpack/config.toml`, if it has one: 2.6 refuses settings it doesn't
+  know. Your prompts stay.
 - `raptorpack setup` no longer has the item `switch-from-3`, and no longer copies or
   takes over anything from RaptorPack 3, which was never released. If you had used it,
   its line in `init.lua` stays off, and `raptorpack uninstall --purge` still keeps
