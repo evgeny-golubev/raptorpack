@@ -37,6 +37,13 @@ ALTER TABLE threads ADD COLUMN imported TEXT;
 CREATE UNIQUE INDEX imported_threads ON threads (imported) WHERE imported IS NOT NULL;
 `
 
+// grokForCursor runs at each start and isn't a step, so that 2.7 can still open the
+// database. Grok's program took over from Cursor's in 2.8.
+const grokForCursor = `
+UPDATE routines SET agent = 'grok' WHERE agent = 'cursor';
+UPDATE hub_runs SET agent = 'grok', resume_argv = replace(resume_argv, '"cursor-agent"', '"grok"') WHERE agent = 'cursor';
+`
+
 const (
 	keepFor    = 30 * 24 * time.Hour
 	wakeupsFor = time.Hour // as the limit on them counts
@@ -70,7 +77,11 @@ func open(ctx context.Context, path string, steps []string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &Store{db}
-	if err := s.upgrade(ctx, steps); err != nil {
+	err = s.upgrade(ctx, steps)
+	if err == nil && len(steps) >= 3 {
+		_, err = db.ExecContext(ctx, grokForCursor)
+	}
+	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%s: %w", path, err), db.Close())
 	}
 	return s, nil

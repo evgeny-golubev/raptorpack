@@ -183,6 +183,26 @@ func TestUpgradeFrom25(t *testing.T) {
 	}
 }
 
+func TestGrokForCursor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raptorpack.db")
+	s := testOpen(t, path, steps)
+	s.addTab(t, 1, nil)
+	s.exec(t, `INSERT INTO hub_runs (id, tab_id, agent, mode, folder, resume_argv, instance_id, rex_seen_at, started_at)
+		VALUES ('cursor-a', 1, 'cursor', 'partner', '/x', '["cursor-agent","--resume","c1"]', 'i1', 1, 1),
+			('pi-a', 1, 'pi', 'partner', '/x', '["pi","--session","p1"]', 'i1', 1, 1),
+			('cursor-b', 1, 'cursor', 'oneshot', '/x', NULL, 'i1', 1, 1)`)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.want(t, "SELECT id || ' ' || agent || ' ' || coalesce(resume_argv, '-') FROM hub_runs ORDER BY id",
+		`cursor-a grok ["grok","--resume","c1"] cursor-b grok - pi-a pi ["pi","--session","p1"]`)
+	s.want(t, "PRAGMA user_version", "3")
+}
+
 func TestNotOurs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "raptorpack.db")
 	s := testOpen(t, path, append(slices.Clone(steps), `CREATE TABLE later (a TEXT);`))
