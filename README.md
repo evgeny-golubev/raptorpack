@@ -11,12 +11,12 @@ better home for coding agents on macOS. It works with
 [Grok](https://docs.grok.com/build/overview) (`grok`), which replaces Cursor's CLI.
 
 > [!IMPORTANT]
-> **RaptorPack 2.7 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> **RaptorPack 2.8 needs Rex Server 1.1 or later,** which isn't in a stable Rex
 > yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. `rex server status` shows your version.
 >
 > - **On the stable Rex, use RaptorPack 2.0.0.**
->   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.7.
-> - **For 2.7,** choose the Snapshot channel in Rex's settings. On an older server, setup
+>   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.8.
+> - **For 2.8,** choose the Snapshot channel in Rex's settings. On an older server, setup
 >   leaves the Rex plugin out and tells you to update Rex.
 >
 > **Still on rex-extensions 1.x?** `main` is RaptorPack now, so a `git pull` in
@@ -108,8 +108,8 @@ Keep the folder: the hooks run the program in it.
   the Dashboard, the crabs and the hooks work.
 - **What 2.0.0 lacks:** routines, coming back after a restart, and the newer Dashboard. See
   [its README](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/README.md).
-- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.7.
-- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.7's.
+- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.8.
+- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.8's.
   Add 2.0.0's yourself:
 
   ```sh
@@ -679,7 +679,7 @@ claude plugin install rex-skill-eval@rex-extensions
 
 ## Coming from 2.0
 
-Update Rex first: 2.7 needs Rex Server 1.1 or later, and its sidecar doesn't work
+Update Rex first: 2.8 needs Rex Server 1.1 or later, and its sidecar doesn't work
 on an older one. Until you can, stay on 2.0.0. Then:
 
 ```sh
