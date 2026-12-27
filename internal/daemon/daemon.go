@@ -21,7 +21,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
-	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -122,9 +121,6 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handleJump(s, dash)
 	hubs.handleMessage(s)
 	scheduled := newRoutines(hubs)
-	if scheduled.asks.socket, err = rex.Endpoint(os.Getenv, p.Home); err != nil {
-		log.Warn("can't ask in Rex", "err", err)
-	}
 	scheduled.handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
@@ -148,6 +144,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		sidecars.closeAll(ctx)
 		strips.closeAll(ctx)
 		dash.closeAll()
+		hubs.closeForms()
 		stop()
 		return nil, nil
 	})

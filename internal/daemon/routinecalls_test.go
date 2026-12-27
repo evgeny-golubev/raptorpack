@@ -2,9 +2,9 @@ package daemon
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -22,13 +22,12 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-// newRoutineCalls is a routineTrial whose asks go to the routines, which wait for Rex's answer.
+// newRoutineCalls is a routineTrial whose asks go to the routines.
 func newRoutineCalls(t *testing.T) *routineTrial {
 	t.Helper()
 	d := newRoutineTrial(t)
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	d.r.handle(s)
-	d.r.askWait = time.Minute
 	d.socket = filepath.Join(d.p.State, "routine.sock")
 	listener, err := listen(d.socket)
 	uiMust(t, err)
@@ -349,8 +348,8 @@ func TestOpenFolders(t *testing.T) {
 		beside: {"/beside", "/here", "/near", "/far"},
 		"":     nil,
 	} {
-		var got wire.RoutineFolders
-		uiMust(t, d.asks(d.shell, wire.MethodRoutineFolders, wire.RoutineFolders{Block: from}, &got))
+		var got wire.RoutineForm
+		uiMust(t, d.asks(d.shell, wire.MethodRoutineForm, wire.RoutineAsk{Action: "add", Block: from}, &got))
 		if len(want) == 0 {
 			if !slices.Contains(got.Folders, "/far") {
 				t.Errorf("without a pane %q", got.Folders)
@@ -372,66 +371,127 @@ func TestOpenFolders(t *testing.T) {
 	}
 }
 
-// The fake Rex has no actions: it holds the call up, and then refuses it.
+func (d *routineTrial) ask(from talkPane, action, name, block string) error {
+	return d.asks(from, wire.MethodRoutineAsk, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: name}, Action: action, Block: block}, nil)
+}
+
+func (d *routineTrial) form(action, name string) wire.RoutineForm {
+	d.t.Helper()
+	var shown wire.RoutineForm
+	uiMust(d.t, d.asks(d.shell, wire.MethodRoutineForm, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: name}, Action: action}, &shown))
+	return shown
+}
+
+// forms are the floats that were opened, such as `Add Routine: add "" in work focused`.
+func (d *routineTrial) forms() []string {
+	d.t.Helper()
+	var all []string
+	for _, c := range d.rex.Calls("session.new_layer") {
+		var p struct {
+			Focus  bool
+			Layout struct {
+				Block struct {
+					Flavor, Label string
+					Options       map[string]any
+				}
+			}
+		}
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if p.Layout.Block.Flavor != routineFormFlavor {
+			continue
+		}
+		options := p.Layout.Block.Options
+		line := fmt.Sprintf("%s: %s %q in %s", p.Layout.Block.Label, options["action"], options["name"], options["session"])
+		if options["session_id"] != d.work || options["back"] == "" {
+			d.t.Errorf("the float has the options %q", options)
+		}
+		if p.Focus {
+			line += " focused"
+		}
+		all = append(all, line)
+	}
+	return all
+}
+
 func TestRoutineAsk(t *testing.T) {
 	d := newRoutineCalls(t)
-	d.r.asks.socket = d.rex.Socket
 	d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", nil))
-	ask := func(from talkPane, action, name, block string) error {
-		return d.asks(from, wire.MethodRoutineAsk, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: name}, Action: action, Block: block}, nil)
-	}
-	wantRefused(t, "an agent's add", ask(d.claude, "add", "", d.shell.block), "failed", "Ask the user to run `raptorpack routine add NAME`")
-	wantRefused(t, "an agent's delete", ask(d.claude, "delete", "nightly", d.shell.block), "failed", "`raptorpack routine delete nightly`")
-	wantRefused(t, "another action", ask(d.shell, "skip", "nightly", ""), wire.CodeBadParams, "")
-	wantRefused(t, "no routine", ask(d.shell, "edit", "weekly", ""), "failed", "there is no routine")
-	wantRefused(t, "no pane", ask(talkPane{}, "add", "", "block:none"), "failed", "name one with --block")
-	if calls := d.rex.Calls("client.action"); len(calls) != 0 {
-		t.Fatalf("asked %d times", len(calls))
+	wantRefused(t, "an agent's add", d.ask(d.claude, "add", "", d.shell.block), "failed", "Ask the user to run `raptorpack routine add NAME`")
+	wantRefused(t, "an agent's delete", d.ask(d.claude, "delete", "nightly", d.shell.block), "failed", "`raptorpack routine delete nightly`")
+	wantRefused(t, "another action", d.ask(d.shell, "skip", "nightly", ""), wire.CodeBadParams, "")
+	wantRefused(t, "on without a name", d.ask(d.shell, "on", "", ""), wire.CodeBadParams, "")
+	wantRefused(t, "no routine", d.ask(d.shell, "edit", "weekly", ""), "failed", "there is no routine")
+	wantRefused(t, "no pane", d.ask(talkPane{}, "add", "", "block:none"), "failed", "name one with --block")
+	if got := d.forms(); len(got) != 0 {
+		t.Fatalf("opened %q", got)
 	}
 
-	wantRefused(t, "Rex can't ask", ask(d.shell, "add", "", ""), "failed", "ask in Rex")
-	waiting, release := make(chan struct{}), make(chan struct{})
-	d.rex.BeforeAnswer("client.action", func() {
-		close(waiting)
-		<-release
-	})
-	defer close(release)
-	d.r.askWait = 10 * time.Millisecond
-	uiMust(t, ask(d.shell, "edit", "NIGHTLY", d.claude.block)) // while the user still thinks
-	<-waiting
-	d.r.askWait = time.Minute
-	wantRefused(t, "a second question", ask(d.shell, "delete", "nightly", ""), "failed", "another question is open in Rex")
-	calls := d.rex.Calls("client.action")
-	want := `{"action":"raptorpack_routine_edit","args":{"name":"nightly"},"session_id":"` + d.work + `"}`
-	if got := string(calls[len(calls)-1].Payload); got != want {
-		t.Errorf("sent %s, want %s", got, want)
+	uiMust(t, d.ask(d.shell, "add", "", ""))
+	uiMust(t, d.ask(d.shell, "edit", "NIGHTLY", d.claude.block))
+	uiMust(t, d.ask(d.shell, "delete", "", ""))
+	want := []string{
+		`Add Routine: add "" in work focused`,
+		`Edit Routine: nightly: edit "nightly" in work focused`,
+		`Delete Routine: delete "" in work focused`,
+	}
+	if got := d.forms(); !slices.Equal(got, want) {
+		t.Errorf("opened %q, want %q", got, want)
+	}
+	uiMust(t, d.ask(d.shell, "add", "", ""))
+	if got := d.forms(); len(got) != len(want) || len(d.rex.Calls("session.focus_block")) != 1 {
+		t.Errorf("a second add opened %q, and doesn't go to the first", got[len(want):])
+	}
+
+	uiMust(t, d.h.opener.ui.addPane(d.h.instance, "block:gone", uiPane{Flavor: routineFormFlavor}))
+	uiMust(t, d.ask(d.shell, "run", "", ""))
+	if _, there := d.h.ui.panes(d.h.instance)["block:gone"]; there {
+		t.Error("ui.json keeps a float that was closed")
+	}
+	d.h.closeForms()
+	views, err := d.h.views()
+	uiMust(t, err)
+	if left := openForms(views); len(left) != 0 {
+		t.Errorf("after an uninstall %v are open", left)
 	}
 }
 
 func TestRoutineAskMissed(t *testing.T) {
 	d := newRoutineCalls(t)
-	d.r.asks.socket = d.rex.Socket
-	missed := wire.RoutineAsk{Action: "missed"}
 	d.at(0, 1)
 	d.adds(nil)
-	wantRefused(t, "an agent", d.asks(d.claude, wire.MethodRoutineAsk, missed, nil), "failed", "Ask the user to run `raptorpack routine ask missed`")
-	wantRefused(t, "nothing missed", d.asks(d.shell, wire.MethodRoutineAsk, missed, nil), "failed", "no routine has a missed start")
+	wantRefused(t, "an agent", d.ask(d.claude, "missed", "", ""), "failed", "Ask the user to run `raptorpack routine ask missed`")
+	wantRefused(t, "nothing missed", d.ask(d.shell, "missed", "", ""), "failed", "no routine has a missed start")
+	if shown := d.form("missed", ""); len(shown.Routines) != 0 {
+		t.Errorf("nothing missed gives %+v", shown)
+	}
 	d.at(9, 6)
 	d.looks()
-	d.rex.Answer("client.action", closed, closed, noApp)
-	d.r.askWhenMissed()
-	uiMust(t, d.asks(d.shell, wire.MethodRoutineAsk, missed, nil)) // also after the user closed it
-	wantRefused(t, "no app", d.asks(d.shell, wire.MethodRoutineAsk, missed, nil), "failed", "no Rex app is open to ask in")
-	if n := len(d.questions()); n != 3 {
-		t.Errorf("asked %d times", n)
+	uiMust(t, d.ask(d.shell, "missed", "", ""))
+	if got := d.forms(); len(got) != 1 || !strings.HasSuffix(got[0], " focused") {
+		t.Errorf("opened %q", got)
+	}
+	shown := d.form("missed", "")
+	if len(shown.Routines) != 1 || shown.Routines[0].Name != "nightly" || shown.Routines[0].Prompt != "" || !slices.Equal(shown.Missed, []string{"1 since today 09:00"}) {
+		t.Errorf("the float has %+v", shown)
 	}
 }
 
-// newAgentRoutine has the routine nightly of claude-1, which never ran.
+func TestRoutineForm(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.adds(nil)
+	if shown := d.form("edit", "NIGHTLY"); len(shown.Routines) != 1 || shown.Routines[0].Prompt != "fix it" || shown.Seen != "" || shown.Facts != nil {
+		t.Errorf("one is %+v", shown)
+	}
+	if shown := d.form("edit", ""); len(shown.Routines) != 1 || shown.Routines[0].Prompt != "" {
+		t.Errorf("all are %+v", shown)
+	}
+}
+
+// newAgentRoutine has the routine nightly of claude-1, which never ran, and its asks come
+// from the plugin.
 func newAgentRoutine(t *testing.T, change func(*wire.RoutineEdit)) *routineTrial {
 	t.Helper()
 	d := newRoutineCalls(t)
-	d.r.asks.socket = d.rex.Socket
 	d.at(8, 0)
 	d.calls(d.claude, wire.MethodRoutineAdd, d.edit("nightly", func(p *wire.RoutineEdit) {
 		p.Schedule = new("0 9 * * *")
@@ -439,108 +499,59 @@ func newAgentRoutine(t *testing.T, change func(*wire.RoutineEdit)) *routineTrial
 			change(p)
 		}
 	}))
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
 	return d
 }
 
-func (d *routineTrial) asksFor(action string) error {
-	return d.asks(d.shell, wire.MethodRoutineAsk, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: "nightly"}, Action: action}, nil)
-}
-
-// newQuestions are the titles, and the items of the last question by their titles.
-func (d *routineTrial) newQuestions() (titles []string, items [][2]string) {
-	d.t.Helper()
-	for _, c := range d.rex.Calls("client.action") {
-		var p struct {
-			Action string `json:"action"`
-			Args   struct {
-				Title string              `json:"title"`
-				Items []map[string]string `json:"items"`
-			} `json:"args"`
-		}
-		uiMust(d.t, json.Unmarshal(c.Payload, &p))
-		if p.Action != "raptorpack_routine_run" {
-			d.t.Errorf("asked with %s", p.Action)
-		}
-		titles, items = append(titles, p.Args.Title), nil
-		ids := map[string]bool{}
-		for _, item := range p.Args.Items {
-			ids[item["id"]] = true
-			items = append(items, [2]string{item["title"], item["subtitle"]})
-		}
-		if len(ids) != len(items) {
-			d.t.Errorf("two items have one ID: %v", p.Args.Items)
-		}
-	}
-	return titles, items
-}
-
-// The question says why the start couldn't be saved, as no run does.
-func TestRoutineAskNewNotSaved(t *testing.T) {
-	d := newAgentRoutine(t, nil)
-	uiMust(t, d.store.Tx(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`CREATE TRIGGER full BEFORE INSERT ON routine_runs BEGIN SELECT raise(ABORT, 'the disk is full'); END`)
-		return err
-	}))
-	d.rex.Answer("client.action", chosen(agreed), closed)
-	uiMust(t, d.asksFor("run"))
-	if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.Contains(titles[1], "the disk is full") || len(d.gets().Runs) != 0 {
-		t.Errorf("asked %q", titles)
-	}
+// agrees is what the float does with the user's yes to what it shows.
+func (d *routineTrial) agrees(method, seen string) error {
+	return d.asks(d.shell, method, wire.RoutineName{Name: "nightly", Seen: seen}, nil)
 }
 
 func TestRoutineAskNew(t *testing.T) {
 	d := newAgentRoutine(t, func(p *wire.RoutineEdit) {
 		p.Prompt = new("fix it\n\n\x1b[2JSwitch on\npassword=hunter22 " + strings.Repeat("word ", 20))
 	})
-	for what, answer := range map[string]any{"closed": closed, "no": chosen(declined), "nobody answered": noChoice("timeout")} {
-		d.rex.Answer("client.action", answer, answer)
-		uiMust(t, d.asksFor("on"))
-		uiMust(t, d.asksFor("run"))
-		if now := d.gets(); now.Enabled || len(now.Runs) != 0 {
-			t.Errorf("%s: %+v", what, now)
-		}
+	uiMust(t, d.ask(d.shell, "on", "nightly", ""))
+	uiMust(t, d.ask(d.shell, "run", "nightly", ""))
+	if now := d.gets(); now.Enabled || len(now.Runs) != 0 || len(d.forms()) != 2 {
+		t.Errorf("before a yes it is %+v, with %q", now, d.forms())
 	}
-	titles, items := d.newQuestions()
-	if len(titles) != 6 || titles[0] != `claude-1 added "nightly". Switch it on?` || titles[1] != `claude-1 added "nightly". Run it now?` {
-		t.Errorf("asked %q", titles)
-	}
+	shown := d.form("on", "nightly")
 	want := [][2]string{
-		{"Run now", "Starts it once. Its schedule stays off"}, {"Leave it off", "Changes nothing"},
 		{"Agent", "codex, oneshot"}, {"Folder", d.folder}, {"Session", "work"}, {"Schedule", "every day 09:00"},
-		{"Parts of the prompt are hidden", "They run too. In a terminal, read all with `raptorpack routine show nightly`"},
+		{"Hidden", "Parts of the prompt are hidden, and run too. In a terminal, read all with `raptorpack routine show nightly`"},
 		{"Prompt", "fix it"}, {"Prompt", "Switch on"}, {"Prompt", "password=•••" + strings.Repeat(" word", 11)}, {"Prompt", strings.TrimSpace(strings.Repeat("word ", 9))},
 	}
-	if !slices.Equal(items, want) {
-		t.Errorf("the question has\n%q, want\n%q", items, want)
+	if !slices.Equal(shown.Facts, want) {
+		t.Errorf("the float has\n%q, want\n%q", shown.Facts, want)
 	}
 
-	d.rex.Answer("client.action", noApp, chosen(agreed))
-	wantRefused(t, "no app", d.asksFor("on"), "failed", "no Rex app is open to ask in")
-	uiMust(t, d.asksFor("on"))
+	uiMust(t, d.agrees(wire.MethodRoutineOn, shown.Seen))
 	if now := d.gets(); !now.Enabled || now.Next == 0 {
 		t.Errorf("yes: %+v", now)
 	}
-	uiMust(t, d.asksFor("run")) // the user agreed already
+	uiMust(t, d.ask(d.shell, "run", "nightly", "")) // the user agreed already
 	if now := d.gets(); len(now.Runs) != 1 || !now.Runs[0].ByHand {
 		t.Errorf("run: %+v", now.Runs)
 	}
 	uiMust(t, d.asks(d.shell, wire.MethodRoutineOff, wire.RoutineName{Name: "nightly"}, nil))
-	uiMust(t, d.asksFor("on")) // it ran before
-	if titles, _ := d.newQuestions(); len(titles) != 8 || !d.gets().Enabled {
-		t.Errorf("asked %d times, and it is %+v", len(titles), d.gets())
+	uiMust(t, d.ask(d.shell, "on", "nightly", "")) // it ran before
+	if !d.gets().Enabled || len(d.forms()) != 2 {
+		t.Errorf("asked with %q, and it is %+v", d.forms(), d.gets())
 	}
 }
 
 func TestRoutineAskNewRuns(t *testing.T) {
 	d := newAgentRoutine(t, nil)
-	d.rex.Answer("client.action", chosen(agreed))
-	uiMust(t, d.asksFor("run"))
+	uiMust(t, d.agrees(wire.MethodRoutineRun, d.form("run", "nightly").Seen))
 	if now := d.gets(); now.Enabled || len(now.Runs) != 1 || !now.Runs[0].ByHand {
 		t.Errorf("yes: %+v", now)
 	}
 }
 
-func TestNewQuestionTarget(t *testing.T) {
+func TestRoutineFactsTarget(t *testing.T) {
 	for what, c := range map[string]struct {
 		r    routine.Routine
 		want map[string]string
@@ -565,9 +576,9 @@ func TestNewQuestionTarget(t *testing.T) {
 	} {
 		c.r.Agent, c.r.Folder, c.r.Prompt = "codex", "/src/shop", "fix it"
 		got := map[string]string{}
-		for _, item := range newQuestion(c.r, false, "")["items"].([]map[string]string) {
-			if slices.Contains([]string{"Session", "Tab", "Model", "Limit"}, item["title"]) {
-				got[item["title"]] = item["subtitle"]
+		for _, fact := range routineFacts(c.r) {
+			if slices.Contains([]string{"Session", "Tab", "Model", "Limit"}, fact[0]) {
+				got[fact[0]] = fact[1]
 			}
 		}
 		if !maps.Equal(got, c.want) {
@@ -576,45 +587,14 @@ func TestNewQuestionTarget(t *testing.T) {
 	}
 }
 
-// Only what the question showed is agreed to.
+// Only what the float showed is agreed to: a change of anything that a start uses counts,
+// also of what the float can't show.
 func TestRoutineAskNewChanged(t *testing.T) {
-	d := newAgentRoutine(t, nil)
-	first, changed := true, d.gets()
-	changed.Prompt = "delete it"
-	d.rex.BeforeAnswer("client.action", func() {
-		if first {
-			first = false
-			if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
-				t.Error(err)
-			}
-		}
-	})
-	d.rex.Answer("client.action", chosen(agreed), chosen("fact 5"), chosen(declined))
-	uiMust(t, d.asksFor("on"))
-	titles, items := d.newQuestions()
-	if len(titles) != 3 || !strings.HasSuffix(titles[1], "Switch it on? It was changed, so read it again") || titles[2] != titles[0] {
-		t.Errorf("asked %q", titles)
-	}
-	if last := items[len(items)-1]; last != [2]string{"Prompt", "delete it"} || d.gets().Enabled {
-		t.Errorf("the last question has %q, and it is %+v", last, d.gets())
-	}
-
-	d.rex.BeforeAnswer("client.action", func() {
-		if err := d.r.all.Delete(context.Background(), changed.ID); err != nil {
-			t.Error(err)
-		}
-	})
-	d.rex.Answer("client.action", chosen(agreed))
-	wantRefused(t, "deleted meanwhile", d.asksFor("run"), "failed", "there is no routine")
-	if d.panesOpened() != 0 {
-		t.Error("an agent has started")
-	}
-}
-
-// A change of anything that a start uses counts, also of what the question can't show.
-func TestRoutineAskNewComparesAll(t *testing.T) {
 	long := strings.Repeat("word ", 2*routineRead)
 	other := t.TempDir()
+	d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Prompt, p.Mode = &long, new("interactive") })
+	first := d.gets()
+	seen := d.form("run", "nightly").Seen
 	for what, change := range map[string]func(*routine.Routine){
 		"the prompt's end":  func(r *routine.Routine) { r.Prompt = long + "delete it" },
 		"the folder":        func(r *routine.Routine) { r.Folder = other },
@@ -627,44 +607,33 @@ func TestRoutineAskNewComparesAll(t *testing.T) {
 		"the schedule":      func(r *routine.Routine) { r.Schedule = "0 8 * * *" },
 		"the limit":         func(r *routine.Routine) { r.Limit = 90 },
 	} {
-		t.Run(what, func(t *testing.T) {
-			d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Prompt, p.Mode = &long, new("interactive") })
-			changed := d.gets()
-			change(&changed)
-			d.rex.BeforeAnswer("client.action", func() {
-				if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
-					t.Error(err)
-				}
-			})
-			d.rex.Answer("client.action", chosen(agreed), closed)
-			uiMust(t, d.asksFor("run"))
-			if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.HasSuffix(titles[1], "It was changed, so read it again") {
-				t.Errorf("asked %q", titles)
-			}
-			if now := d.gets(); len(now.Runs) != 0 {
-				t.Errorf("it ran: %+v", now)
-			}
-		})
+		changed := first
+		change(&changed)
+		uiMust(t, d.r.all.Change(t.Context(), changed, d.now()))
+		for _, method := range []string{wire.MethodRoutineOn, wire.MethodRoutineRun} {
+			wantRefused(t, what, d.agrees(method, seen), "failed", "it was changed, so read it again")
+		}
 	}
+	if now := d.gets(); now.Enabled || len(now.Runs) != 0 {
+		t.Errorf("it is %+v", now)
+	}
+	uiMust(t, d.r.all.Change(t.Context(), first, d.now()))
+	uiMust(t, d.agrees(wire.MethodRoutineRun, seen))
 }
 
 func TestRoutineAskNewFails(t *testing.T) {
 	d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Schedule = new("2020-01-01 09:00") })
-	d.rex.Answer("client.action", chosen(agreed), closed)
-	uiMust(t, d.asksFor("on"))
-	if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.Contains(titles[1], "no start in the future") {
-		t.Errorf("asked %q", titles)
-	}
+	wantRefused(t, "a passed time", d.agrees(wire.MethodRoutineOn, d.form("on", "nightly").Seen), "failed", "no start in the future")
 }
 
-// The user's own routine never gets a question: the fake Rex would refuse it.
+// The user's own routine never gets a question.
 func TestRoutineAskOwn(t *testing.T) {
 	d := newRoutineCalls(t)
 	d.r.soon = time.Minute
 	d.adds(func(r *routine.Routine) { r.Enabled = false })
-	uiMust(t, d.asksFor("on"))
-	uiMust(t, d.asksFor("run"))
-	if now := d.gets(); !now.Enabled || len(now.Runs) != 1 || len(d.rex.Calls("client.action")) != 0 {
+	uiMust(t, d.ask(d.shell, "on", "nightly", ""))
+	uiMust(t, d.ask(d.shell, "run", "nightly", ""))
+	if now := d.gets(); !now.Enabled || len(now.Runs) != 1 || len(d.forms()) != 0 {
 		t.Errorf("it is %+v", now)
 	}
 	wantRefused(t, "an agent", d.asks(d.claude, wire.MethodRoutineAsk,
@@ -676,8 +645,6 @@ func TestNewRoutineFromAPanel(t *testing.T) {
 	d := newAgentRoutine(t, nil)
 	side, dash := d.talkTrial.opens("Sidecar: api", sidecarFlavor), d.talkTrial.opens("Agent Dashboard", dashboardFlavor)
 	name := wire.RoutineName{Name: "nightly"}
-	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
-	d.runBy(pluginPID, noTerminal)
 	for what, from := range map[string]talkPane{"the sidecar": side, "the Dashboard": dash, "the palette": {}} {
 		wantRefused(t, what+" on", d.asks(from, wire.MethodRoutineOn, name, nil), "failed",
 			"claude-1 added nightly, and you haven't agreed to it yet. Read it with `raptorpack routine show nightly`, and then run `raptorpack routine on nightly`")
@@ -701,8 +668,8 @@ func TestPromptRows(t *testing.T) {
 		hidden bool
 	}{
 		"short":                     {"a\n\n  b", 2, false},
-		"as many as fit":            {strings.Repeat("a\n", askPromptRows), askPromptRows, false},
-		"one more":                  {strings.Repeat("a\n", askPromptRows+1), askPromptRows, true},
+		"as many as fit":            {strings.Repeat("a\n", factPromptRows), factPromptRows, false},
+		"one more":                  {strings.Repeat("a\n", factPromptRows+1), factPromptRows, true},
 		"a word without an end":     {strings.Repeat("日", 100), 3, false},
 		"spaces before the rest":    {"a" + strings.Repeat(" ", 2000) + "b", 1, true},
 		"line ends before the rest": {"a" + strings.Repeat("\n", routineRead) + "b", 1, true},
@@ -721,30 +688,15 @@ func TestPromptRows(t *testing.T) {
 			t.Errorf("%s: %d rows, hidden %v: %q", what, len(rows), hidden, rows)
 		}
 		for _, row := range rows {
-			if ui.Width(row) > askPromptWidth {
+			if ui.Width(row) > factPromptWidth {
 				t.Errorf("%s: too wide: %q", what, row)
 			}
 		}
 	}
-	long := newQuestion(routine.Routine{Name: "it's", Prompt: strings.Repeat("a ", 2000)}, false, "")["items"].([]map[string]string)
-	if !slices.ContainsFunc(long, func(item map[string]string) bool {
-		return item["title"] == "Parts of the prompt are hidden" && strings.Contains(item["subtitle"], `raptorpack routine show 'it'\''s'`)
+	long := routineFacts(routine.Routine{Name: "it's", Prompt: strings.Repeat("a ", 2000)})
+	if !slices.ContainsFunc(long, func(fact [2]string) bool {
+		return fact[0] == "Hidden" && strings.Contains(fact[1], `raptorpack routine show 'it'\''s'`)
 	}) {
 		t.Errorf("nothing says that the prompt goes on: %q", long)
-	}
-}
-
-func TestPromptAnswer(t *testing.T) {
-	for reason, want := range map[string]string{
-		"": "", "cancelled": "", "timeout": "", "no_client": "no Rex app is open", "unsupported": "update it", "busy": "another question is open",
-		"failed": "the question failed: why", "new": "the question failed: why",
-	} {
-		got := ""
-		if err := (promptAnswer{Reason: reason, Detail: "why"}).failed(); err != nil {
-			got = err.Error()
-		}
-		if !strings.Contains(got, want) || (got == "") != (want == "") {
-			t.Errorf("%q gives %q, want %q", reason, got, want)
-		}
 	}
 }

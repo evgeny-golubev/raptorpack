@@ -5,33 +5,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
-	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
-	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 const (
-	routineShownError = 200         // columns, in a list of runs
-	routineAskWait    = time.Second // Rex says by then that it can't ask, and a panel's call has 5
+	routineShownError = 200 // columns, in a list of runs
 	routineSoon       = 700 * time.Millisecond
-
-	askPromptRows  = 10 // of an agent's prompt, in the question about it
-	askPromptWidth = 70 // columns
-
-	agreed   = "yes" // the answers that aren't a fact's
-	declined = "no"
 )
 
 func (r *routines) handle(to *server) {
@@ -47,11 +35,11 @@ func (r *routines) handle(to *server) {
 			if p.NoWait {
 				start = r.startSoon
 			}
-			return r.change(ctx, who, "run", p.Name, start)
+			return r.change(ctx, who, "run", p.RoutineName, start)
 		}),
 		wire.MethodRoutineSkip:   r.named("skip", r.all.Skip),
 		wire.MethodRoutineDelete: r.named("delete", r.all.Delete),
-		wire.MethodRoutineAsk:    taking(r.ask), wire.MethodRoutineFolders: taking(r.folders),
+		wire.MethodRoutineAsk:    taking(r.ask), wire.MethodRoutineForm: taking(r.form),
 	})
 }
 
@@ -62,25 +50,27 @@ func (r *routines) on(ctx context.Context, id int64) error {
 // named is a call that does one thing with a routine.
 func (r *routines) named(action string, do func(ctx context.Context, id int64) error) talkMethod {
 	return taking(func(ctx context.Context, who talker, p wire.RoutineName) (any, error) {
-		return r.change(ctx, who, action, p.Name, do)
+		return r.change(ctx, who, action, p, do)
 	})
 }
 
-func (r *routines) change(ctx context.Context, who talker, action, name string, do func(ctx context.Context, id int64) error) (any, error) {
+func (r *routines) change(ctx context.Context, who talker, action string, p wire.RoutineName, do func(ctx context.Context, id int64) error) (any, error) {
 	if action != "off" {
-		if err := r.userOnly(ctx, who, action, name); err != nil {
+		if err := r.userOnly(ctx, who, action, p.Name); err != nil {
 			return nil, err
 		}
 	}
-	found, err := r.all.Get(ctx, name)
+	found, err := r.all.Get(ctx, p.Name)
 	if err != nil {
 		return nil, err
 	}
 	if (action == "on" || action == "run") && isNew(found) {
-		// A panel shows little of it. A terminal gets it printed.
+		// Of the panels, only the float that asks shows all of it. A terminal gets it printed.
 		if panel, err := r.hubs.talk.byPlugin(ctx, who.pid); err != nil {
 			return nil, fmt.Errorf("can't tell who runs this, so nothing was changed. Try again: %w", err)
-		} else if panel {
+		} else if panel && p.Seen != "" && p.Seen != seenAs(found) {
+			return nil, errors.New("it was changed, so read it again")
+		} else if panel && p.Seen == "" {
 			return nil, fmt.Errorf("%s added %s, and you haven't agreed to it yet. Read it with `%s`, and then run `%s`", ui.Clean(found.AddedBy), found.Name,
 				wire.RoutineCommand("raptorpack", "show", found.Name), wire.RoutineCommand("raptorpack", action, found.Name))
 		}
@@ -231,220 +221,6 @@ func (r *routines) edit(ctx context.Context, who talker, p wire.RoutineEdit) (an
 		}
 	}
 	return r.saved(ctx, found.Name)
-}
-
-// ask has the plugin's palette action ask, which changes the routine itself, or asks about
-// the missed starts or an agent's new routine. Any other routine is switched on or started
-// at once. What fails once the question is there, the question shows.
-func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any, error) {
-	if !slices.Contains([]string{"add", "edit", "delete", "on", "run", "missed"}, p.Action) {
-		return nil, errBadTalk
-	}
-	action, name := p.Action, cmp.Or(p.Name, "NAME")
-	if p.Action == "missed" {
-		action, name = "ask", p.Action
-	}
-	if err := r.userOnly(ctx, who, action, name); err != nil {
-		return nil, err
-	}
-	args := map[string]string{}
-	var found routine.Routine
-	switch p.Action {
-	case "missed":
-		missed, err := r.missed()
-		if err != nil {
-			return nil, err
-		}
-		if len(missed) == 0 {
-			return nil, errors.New("no routine has a missed start to run now")
-		}
-	case "edit", "delete", "on", "run":
-		var err error
-		if found, err = r.all.Get(ctx, p.Name); err != nil {
-			return nil, err
-		}
-		args["name"] = found.Name
-		switch {
-		case isNew(found):
-		case p.Action == "on":
-			return r.change(ctx, who, p.Action, found.Name, r.on)
-		case p.Action == "run":
-			return r.change(ctx, who, p.Action, found.Name, r.startSoon)
-		}
-	}
-	panes := r.hubs.model.allPanes().panes
-	i := slices.IndexFunc(panes, func(pane rexPane) bool { return pane.block == cmp.Or(p.Block, who.pane) })
-	if i < 0 {
-		return nil, errors.New("the pane to ask for isn't in Rex: name one with --block")
-	}
-	done := make(chan error, 1)
-	r.background.Go(func() {
-		var err error
-		switch p.Action {
-		case "missed":
-			err = r.askMissed(panes[i].session)
-		case "on", "run":
-			err = r.askNew(panes[i].session, found, p.Action == "run")
-		default:
-			_, err = r.asks.answer(r.hubs.ctx, "raptorpack_routine_"+p.Action, args, panes[i].session)
-		}
-		if err != nil && r.hubs.ctx.Err() == nil {
-			r.hubs.log.Warn("a routine's question failed", "action", p.Action, "err", err)
-		}
-		done <- err
-	})
-	select {
-	case err := <-done:
-		return nil, err
-	case <-time.After(r.askWait):
-		return nil, nil
-	}
-}
-
-// askNew switches on or starts an agent's new routine, if the user agrees to what it does.
-// It asks again after a change, and when the user picked one of the facts.
-func (r *routines) askNew(session string, shown routine.Routine, run bool) error {
-	ctx, why := r.hubs.ctx, ""
-	for {
-		answer, err := r.asks.answer(ctx, "raptorpack_routine_run", newQuestion(shown, run, why), session)
-		if err != nil || answer.Choice == "" || answer.Choice == declined {
-			return err
-		}
-		now, err := r.all.Get(ctx, shown.Name)
-		if err != nil {
-			return err
-		}
-		switch {
-		case answer.Choice != agreed:
-			why = ""
-		case !reflect.DeepEqual(now, shown):
-			why = "It was changed, so read it again"
-		case run:
-			start, err := r.save(ctx, now.ID)
-			if err == nil {
-				if r.launchSaved(start) != nil { // the error can have a part of the prompt
-					r.hubs.log.Warn("a new routine didn't start, and its run says why", "routine", now.ID)
-				}
-				return nil
-			}
-			why = err.Error()
-		default:
-			if err = r.on(ctx, now.ID); err == nil {
-				r.hubs.talk.tell()
-				return nil
-			}
-			why = err.Error()
-		}
-		shown = now
-	}
-}
-
-// newQuestion has the choices first and then what the routine does. An agent's words are
-// only in subtitles, or they could pass for a choice.
-func newQuestion(r routine.Routine, run bool, why string) map[string]any {
-	title, yes, effect := "Switch it on?", "Switch on", "It then starts by its schedule"
-	switch {
-	case run:
-		title, yes, effect = "Run it now?", "Run now", "Starts it once. Its schedule stays off"
-	case r.Schedule == "":
-		effect = "It has no schedule, so it still only starts by hand"
-	}
-	items := []map[string]string{
-		{"id": agreed, "title": yes, "subtitle": effect},
-		{"id": declined, "title": "Leave it off", "subtitle": "Changes nothing"},
-	}
-	fact := func(name, value, icon string) {
-		items = append(items, map[string]string{
-			"id": "fact " + strconv.Itoa(len(items)), "title": name, "subtitle": value, "icon": icon,
-		})
-	}
-	fact("Agent", string(r.Agent)+", "+routine.ModeWords(r.Mode, r.Reuse), "person")
-	set := func(name, value, icon string) {
-		if value != "" {
-			fact(name, ui.Clean(value), icon)
-		}
-	}
-	set("Model", r.Model, "person")
-	if r.Limit != 0 {
-		limit := fmt.Sprintf("%d seconds", r.Limit)
-		if r.Mode == hub.Interactive {
-			limit += ", but only a oneshot has one"
-		}
-		fact("Limit", limit, "clock")
-	}
-	set("Folder", r.Folder, "folder")
-	session, tab := r.Session, r.Tab
-	if r.Reuse {
-		session, tab = routine.Existing(r.Session, r.Tab, r.Folder)
-	}
-	set("Session", session, "folder")
-	set("Tab", tab, "folder")
-	when := "by hand"
-	if schedule, err := routine.Parse(r.Schedule); err == nil {
-		when = schedule.Words()
-	}
-	fact("Schedule", when, "clock")
-	rows, hidden := promptRows(r.Prompt)
-	if hidden {
-		fact("Parts of the prompt are hidden", "They run too. In a terminal, read all with `"+
-			wire.RoutineCommand("raptorpack", "show", r.Name)+"`", "document")
-	}
-	for _, row := range rows {
-		fact("Prompt", row, "document")
-	}
-	title = fmt.Sprintf("%s added %q. %s %s", ui.Clean(r.AddedBy), r.Name, title, ui.Clean(why))
-	return map[string]any{"title": strings.TrimSpace(title), "items": items}
-}
-
-// promptRows is the start of a prompt in rows for a question, masked, and whether the
-// agent gets more than they show.
-func promptRows(prompt string) (rows []string, hidden bool) {
-	start := transcript.Start(prompt, routineRead)
-	text := dashboard.ClipPrompt(start)
-	masked := strings.TrimSpace(transcript.Mask(hub.Plain(start)))
-	hidden = len(prompt) > len(start) || strings.HasSuffix(text, "…") || masked != strings.TrimSpace(ui.Visible(start))
-	for line := range strings.Lines(text) {
-		line = strings.Join(strings.Fields(ui.Clean(line)), " ")
-		for line != "" {
-			if len(rows) == askPromptRows {
-				return rows, true
-			}
-			row := ui.Clip(line, askPromptWidth)
-			if i := strings.LastIndexByte(row, ' '); i > 0 && len(row) < len(line) {
-				row = row[:i]
-			}
-			rows = append(rows, row)
-			line = strings.TrimSpace(line[len(row):])
-		}
-	}
-	return rows, hidden
-}
-
-func (r *routines) folders(_ context.Context, _ talker, p wire.RoutineFolders) (any, error) {
-	panes := slices.Clone(r.hubs.model.allPanes().panes)
-	var from rexPane
-	if i := slices.IndexFunc(panes, func(pane rexPane) bool { return pane.block == p.Block }); i >= 0 {
-		from = panes[i]
-	}
-	far := func(pane rexPane) int {
-		switch {
-		case pane.block == from.block:
-			return 0
-		case pane.window == from.window:
-			return 1
-		case pane.session == from.session:
-			return 2
-		}
-		return 3
-	}
-	slices.SortStableFunc(panes, func(a, b rexPane) int { return far(a) - far(b) })
-	p.Folders = []string{}
-	for _, pane := range panes {
-		if pane.cwd != "" && !slices.Contains(p.Folders, pane.cwd) {
-			p.Folders = append(p.Folders, pane.cwd)
-		}
-	}
-	return p, nil
 }
 
 // setOptions also refuses what only the start of a run would find out.

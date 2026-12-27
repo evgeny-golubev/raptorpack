@@ -41,8 +41,8 @@ func routineActions() []routineAction {
 			"delete", "Delete a routine with its runs: routine delete NAME",
 			"delete NAME [--json]\n\nAn agent that it started goes on.\n", routineCall(wire.MethodRoutineDelete, routineDeleted),
 		},
-		{"ask", "", "ask add|edit|delete|on|run|missed [NAME] [--block BLOCK]\n\nHas Rex's palette ask the user. For on and run it only asks about an agent's new routine.\n", routineAsk},
-		{"folders", "", "folders [--block BLOCK]\n\nPrints the folders of the open panes as JSON, that of BLOCK first.\n", routineFolders},
+		{"ask", "", "ask add|edit|delete|on|run|missed [NAME] [--block BLOCK]\n\nOpens a float that asks the user. For on and run it only asks about an agent's new routine.\n", routineAsk},
+		{"form", "", "form add|edit|delete|on|run|missed [NAME] [--block BLOCK]\n\nPrints what the float of ask shows, as JSON.\n", routineForm},
 	}
 }
 
@@ -154,10 +154,12 @@ func (t *talk) routineDo(method string, params any, look string, say func(wire.R
 
 func routineCall(method string, say func(wire.Routine) string) func(*talk, []string) int {
 	return func(t *talk, args []string) int {
+		seen := t.flags.String("seen", "", "") // for the plugin's float
 		name, code, done := t.routineName(args)
 		if done {
 			return code
 		}
+		name.Seen = *seen
 		return t.routineDo(method, name, "routine list", say)
 	}
 }
@@ -400,11 +402,13 @@ func routineStarted(r wire.Routine) string {
 func routineRun(t *talk, args []string) int {
 	var p wire.RoutineStart
 	t.flags.BoolVar(&p.NoWait, "no-wait", false, "") // for the panels, which hang while they wait
+	seen := t.flags.String("seen", "", "")           // for the plugin's float
 	name, code, done := t.routineName(args)
 	if done {
 		return code
 	}
 	p.RoutineName = name
+	p.Seen = *seen
 	return t.routineDo(wire.MethodRoutineRun, p, "routine list", routineStarted)
 }
 
@@ -443,35 +447,38 @@ func routineOpen(t *talk, args []string) int {
 	return t.run(wire.MethodRoutineOpen, p, "", func(json.RawMessage) error { return nil })
 }
 
-func routineAsk(t *talk, args []string) int {
-	var p wire.RoutineAsk
+// routineAsked gives what ask and form take.
+func (t *talk) routineAsked(args []string) (p wire.RoutineAsk, code int, done bool) {
 	t.flags.StringVar(&p.Block, "block", "", "")
 	rest, code, done := t.parse(args)
 	switch {
 	case done:
-		return code
-	case len(rest) == 1 && (rest[0] == "add" || rest[0] == "missed"):
+		return p, code, true
+	case len(rest) == 1 && slices.Contains([]string{"add", "missed", "edit", "delete", "run"}, rest[0]):
 	case len(rest) == 2 && slices.Contains([]string{"edit", "delete", "on", "run"}, rest[0]):
 		p.Name = rest[1]
 	default:
-		return t.wrong("say add or missed, or edit, delete, on or run with a routine's name")
+		return p, t.wrong("say add or missed, or edit, delete or run, or on with a routine's name"), true
 	}
 	p.Action = rest[0]
-	return t.run(wire.MethodRoutineAsk, p, "", func(json.RawMessage) error { return nil })
+	return p, 0, false
 }
 
-func routineFolders(t *talk, args []string) int {
-	var p wire.RoutineFolders
-	t.flags.StringVar(&p.Block, "block", "", "")
-	rest, code, done := t.parse(args)
+func routineAsk(t *talk, args []string) int {
+	p, code, done := t.routineAsked(args)
 	if done {
 		return code
 	}
-	if len(rest) > 0 {
-		return t.wrong("folders takes only options")
+	return t.run(wire.MethodRoutineAsk, p, "", func(json.RawMessage) error { return nil })
+}
+
+func routineForm(t *talk, args []string) int {
+	p, code, done := t.routineAsked(args)
+	if done {
+		return code
 	}
 	t.json = true
-	return t.run(wire.MethodRoutineFolders, p, "", nil)
+	return t.run(wire.MethodRoutineForm, p, "", nil)
 }
 
 // routineFacts is what the routine does, without its runs.

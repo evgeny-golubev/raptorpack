@@ -48,6 +48,8 @@ type openPane struct {
 
 	shell string // a login shell to start it through, for a program that needs the user's PATH
 
+	options map[string]string // of a block of flavor
+
 	startTab string // a Dashboard's, kept in ui.json
 	stays    bool   // a pond's, kept in ui.json
 }
@@ -70,6 +72,8 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		}
 		block["flavor"] = "com.superlogical.terminal.shell"
 		block["options"] = map[string]any{"command": command, "shell": "none", "cwd": p.folder}
+	} else if p.options != nil {
+		block["options"] = p.options
 	}
 	params := map[string]any{"session_id": p.session, "layout": map[string]any{"block": block}}
 	method := "session.new_layer"

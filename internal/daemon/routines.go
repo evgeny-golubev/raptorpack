@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,9 +22,7 @@ const (
 	routineEvery = 5 * time.Second
 	lateOutput   = 3 * time.Second // in which a stopped agent's output can still grow, see hub.Runs.Saved
 
-	askAgain = time.Minute // after a question that nobody could see or answer
-	runAll   = "run"       // the answers that are no routine's ID
-	skipAll  = "skip"
+	askAgain = time.Minute // after a question that nobody could see
 
 	startCut = "the daemon ended while it started this run"
 
@@ -39,9 +36,7 @@ type routines struct {
 	all   *routine.Routines
 	every time.Duration
 	woken chan struct{}
-	asks  prompter
-
-	soon, askWait time.Duration // routineSoon and routineAskWait, but in tests
+	soon  time.Duration // routineSoon, but in tests
 
 	// starting is held while a start by hand is saved and while a look lists the runs. So a
 	// look that finds a run without an agent knows whether somebody is starting it.
@@ -50,11 +45,10 @@ type routines struct {
 
 	background sync.WaitGroup // the starts that go on after their callers left
 
-	askAt       time.Time         // when the missed starts can be asked about again, only for askWhenMissed
-	askFailures map[string]string // the logged ones, as askAt
-
-	closing sync.Mutex
-	closed  map[int64]miss // that the user closed the question about, by routine
+	// Only askWhenMissed uses these.
+	askAt       time.Time         // when the missed starts can be asked about again
+	askFailures map[string]string // the logged ones
+	asked       map[int64]miss    // that the user was asked about, by routine
 }
 
 // miss tells the missed starts of a routine from later ones.
@@ -68,8 +62,8 @@ func missOf(r routine.Routine) miss { return miss{r.Missed, r.MissedCount} }
 func newRoutines(h *hubs) *routines {
 	return &routines{
 		hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1),
-		soon: routineSoon, askWait: routineAskWait,
-		launching: map[int64]bool{}, askFailures: map[string]string{}, closed: map[int64]miss{},
+		soon:      routineSoon,
+		launching: map[int64]bool{}, askFailures: map[string]string{}, asked: map[int64]miss{},
 	}
 }
 
@@ -78,22 +72,12 @@ func (r *routines) run(ctx context.Context) {
 		return
 	}
 	defer r.hubs.model.watch(r.woken)()
-	var asking sync.WaitGroup
-	defer asking.Wait()
-	asking.Go(func() {
-		for ctx.Err() == nil {
-			r.askWhenMissed()
-			select {
-			case <-ctx.Done():
-			case <-time.After(r.every):
-			}
-		}
-	})
 	failures := map[string]string{}
 	for ctx.Err() == nil {
 		if err := r.look(); ctx.Err() == nil {
 			noteOnce(r.hubs.log, failures, "routines not up to date", err)
 		}
+		r.askWhenMissed()
 		select {
 		case <-ctx.Done():
 		case <-r.woken:
@@ -191,7 +175,8 @@ func (r *routines) missed() ([]routine.Routine, error) {
 	}), err
 }
 
-// askWhenMissed asks once about each missed start, when Rex has its panes back.
+// askWhenMissed asks once about each missed start, when Rex has its panes back. Its float
+// leaves the focus where it is, as the user may be typing.
 func (r *routines) askWhenMissed() {
 	if r.hubs.talk.now().Before(r.askAt) {
 		return
@@ -201,11 +186,15 @@ func (r *routines) askWhenMissed() {
 		return
 	}
 	missed, err := r.missed()
-	r.closing.Lock()
-	news := slices.ContainsFunc(missed, func(one routine.Routine) bool { return r.closed[one.ID] != missOf(one) })
-	r.closing.Unlock()
-	if err == nil && news {
-		err = r.askMissed(panes[0].session)
+	if err == nil && slices.ContainsFunc(missed, func(one routine.Routine) bool { return r.asked[one.ID] != missOf(one) }) {
+		err = r.hubs.openForm(r.hubs.ctx, routineForm{action: "missed", place: func(views []rex.View) (string, string, error) {
+			return r.hubs.inUse(views, missed[0].Session)
+		}})
+		if err == nil {
+			for _, one := range missed {
+				r.asked[one.ID] = missOf(one)
+			}
+		}
 	}
 	if err != nil {
 		r.askAt = r.hubs.talk.now().Add(askAgain)
@@ -215,65 +204,31 @@ func (r *routines) askWhenMissed() {
 	}
 }
 
-// askMissed asks what to do with the missed starts, until none is left or the user closes
-// the question.
-func (r *routines) askMissed(session string) error {
-	for {
-		missed, err := r.missed()
-		if err != nil || len(missed) == 0 {
-			return err
+// inUse is the tab in front of a session that a Rex app has open: of the one with this
+// label, or else of the first.
+func (h *hubs) inUse(views []rex.View, label string) (session, tab string, err error) {
+	var found struct {
+		Clients []struct {
+			Sessions []string `json:"session_ids"`
+			State    string   `json:"connection_state"`
+		} `json:"clients"`
+	}
+	if err := h.call("client.list", map[string]any{"kinds": []string{"app"}}, &found); err != nil {
+		return "", "", err
+	}
+	for _, v := range views {
+		open := false
+		for _, c := range found.Clients {
+			open = open || c.State != "lost" && slices.Contains(c.Sessions, v.SessionID)
 		}
-		items := missedChoices(missed, r.hubs.talk.now())
-		answer, err := r.asks.answer(r.hubs.ctx, "raptorpack_routines_missed", map[string]any{"items": items}, session)
-		switch {
-		case err != nil:
-			return err
-		case answer.Reason == "timeout":
-			return errors.New("nobody answered the question")
-		case answer.Choice == "":
-			r.closing.Lock()
-			for _, one := range missed {
-				r.closed[one.ID] = missOf(one)
-			}
-			r.closing.Unlock()
-			return nil
-		}
-		for _, one := range missed {
-			if answer.Choice != runAll && answer.Choice != skipAll && answer.Choice != strconv.FormatInt(one.ID, 10) {
-				continue
-			}
-			if r.settleMissed(one.ID, answer.Choice == skipAll) != nil { // the error can have a part of the prompt
-				r.hubs.log.Warn("a missed routine wasn't started or skipped", "routine", one.ID)
-			}
+		if open && v.ActiveWindowID != "" && (session == "" || v.Label == label) {
+			session, tab = v.SessionID, v.ActiveWindowID
 		}
 	}
-}
-
-func missedChoices(missed []routine.Routine, now time.Time) []map[string]string {
-	items := []map[string]string{
-		{"id": runAll, "title": "Run all now", "subtitle": "One after the other"},
-		{"id": skipAll, "title": "Skip all", "subtitle": "Forgets these missed starts"},
+	if session == "" {
+		return "", "", errors.New("no Rex app is open to ask in")
 	}
-	for _, one := range missed {
-		items = append(items, map[string]string{
-			"id": strconv.FormatInt(one.ID, 10), "title": "Run " + one.Name, "subtitle": "Missed " + missedWords(one, now),
-		})
-	}
-	return items
-}
-
-// settleMissed does nothing for a routine that was deleted, switched off, or run while the
-// question was open.
-func (r *routines) settleMissed(id int64, skip bool) error {
-	missed, err := r.missed()
-	if err != nil || !slices.ContainsFunc(missed, func(one routine.Routine) bool { return one.ID == id }) {
-		return err
-	}
-	if skip {
-		defer r.hubs.talk.tell()
-		return r.all.Skip(r.hubs.ctx, id)
-	}
-	return r.start(r.hubs.ctx, id)
+	return session, tab, nil
 }
 
 // begin starts the agent of a saved run, or ends the run.

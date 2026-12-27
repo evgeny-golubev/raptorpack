@@ -146,7 +146,7 @@ func (r *recorder) remove() {
 func (r *recorder) record(ctx context.Context, panes []rexPane, mode config.ResumeMode) []resume.Pane {
 	all, known := []resume.Pane{}, map[string]recorded{}
 	for _, p := range panes {
-		if agent.IsHub(p.label) || helperPane(p.label) || slices.Contains([]string{sidecarFlavor, pondFlavor, dashboardFlavor}, p.flavor) {
+		if agent.IsHub(p.label) || helperPane(p.label) || slices.Contains([]string{sidecarFlavor, pondFlavor, dashboardFlavor, routineFormFlavor}, p.flavor) {
 			continue
 		}
 		found := r.find(ctx, p, r.known[p.block], mode)

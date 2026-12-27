@@ -157,7 +157,7 @@ const (
 )
 
 // The routines. The daemon finds out who calls as for the conversation, and refuses an
-// agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineFolders, MethodRoutineOff
+// agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineForm, MethodRoutineOff
 // and an add without On. That only guards against mistakes: a caller that doesn't run under its agent isn't known.
 const (
 	MethodRoutineList = "routine_list" // gives Routines
@@ -179,14 +179,13 @@ const (
 	// opens in a float. It fails with CodeFailed when there is nothing to show.
 	MethodRoutineOpen = "routine_open"
 
-	// MethodRoutineAsk takes a RoutineAsk. The daemon asks the user in Rex's palette, and
-	// answers as soon as the question is there. It fails with CodeFailed when it can't ask.
+	// MethodRoutineAsk takes a RoutineAsk, and opens a float of the plugin that asks the user.
 	// It only asks about on and run for a routine that an agent added and that never ran. The
-	// plugin's MethodRoutineOn and MethodRoutineRun for such a one are refused.
+	// plugin's MethodRoutineOn and MethodRoutineRun for such a one need a Seen.
 	MethodRoutineAsk = "routine_ask"
 
-	// MethodRoutineFolders takes a RoutineFolders and gives it with its Folders.
-	MethodRoutineFolders = "routine_folders"
+	// MethodRoutineForm takes a RoutineAsk and gives the RoutineForm for its float.
+	MethodRoutineForm = "routine_form"
 )
 
 // Codes of an Error.
@@ -602,6 +601,8 @@ type HubOutput struct {
 // RoutineName has the name in any case.
 type RoutineName struct {
 	Name string `json:"name"`
+	// Seen is that of the RoutineForm in which the user agreed to an agent's new routine.
+	Seen string `json:"seen,omitempty"`
 }
 
 type RoutineStart struct {
@@ -623,17 +624,20 @@ type RoutineOpen struct {
 }
 
 type RoutineAsk struct {
-	RoutineName        // empty for add and missed
+	RoutineName        // empty for add and missed, or to have the user pick one, but not for on
 	Action      string `json:"action"` // add, edit, delete, on, run or missed
-	// Block is a pane of the session to ask in, or empty for the one in Hello.Block.
+	// Block is a pane of the tab to ask in, or empty for the one in Hello.Block.
 	Block string `json:"block_id,omitempty"`
 }
 
-// RoutineFolders has the folders of the open panes: that of Block first, then those of
-// its tab, of its session and of the others.
-type RoutineFolders struct {
-	Block   string   `json:"block_id,omitempty"`
-	Folders []string `json:"folders"`
+type RoutineForm struct {
+	Folders  []string  `json:"folders"`            // of the open panes, the nearest first
+	Routines []Routine `json:"routines,omitempty"` // the named one, the missed ones, or all, without their prompts
+	Missed   []string  `json:"missed,omitempty"`   // what each one missed
+
+	// Only for an agent's new routine: what it does, as pairs of a name and a value.
+	Facts [][2]string `json:"facts,omitempty"`
+	Seen  string      `json:"seen,omitempty"`
 }
 
 // RoutineEdit has a nil for what stays as it is. In a new routine that is the caller's
