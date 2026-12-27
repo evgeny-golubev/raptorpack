@@ -196,8 +196,9 @@ folder. RaptorPack adds none, and it never answers a permission question for you
 - A oneshot has nobody to ask. Usually it goes without what its settings don't allow.
   So try a new routine once by hand.
 - An interactive agent waits for you, and the routine shows `needs you`. A new
-  `claude` or `cursor` in a new folder first asks whether you trust the folder.
-- A `cursor` oneshot is started with `--trust`, so it trusts the folder without asking.
+  `claude` or `grok` in a new folder first asks whether you trust the folder.
+- A `grok` oneshot in a folder that you haven't trusted runs without that project's own
+  hooks and servers. Routines that were saved for `cursor` now start `grok`.
 
 You aren't there when a routine starts. Give it only what it needs, and say in the prompt
 what it must not change.

@@ -8,7 +8,7 @@ better home for coding agents on macOS. It works with
 [Codex](https://github.com/openai/codex), the
 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`),
 [Pi](https://github.com/badlogic/pi-mono), [OpenCode](https://opencode.ai) and
-Cursor's CLI (`cursor-agent`).
+[Grok](https://docs.grok.com/build/overview) (`grok`), which replaces Cursor's CLI.
 
 > [!IMPORTANT]
 > **RaptorPack 2.7 needs Rex Server 1.1 or later,** which isn't in a stable Rex
@@ -132,10 +132,10 @@ The list has the items' titles, such as "Codex hooks" for `hooks-codex`. With
 | Item | What it installs |
 | --- | --- |
 | `rex-plugin` | The Rex plugin in `~/.config/rex/extensions/raptorpack/`, and a marked block in `~/.config/rex/init.lua` that loads it. It starts the daemon, draws the sidecar, the Dashboard and the pond, and adds the palette actions |
-| `hooks-claude`, `hooks-codex`, `hooks-agy`, `hooks-pi`, `hooks-opencode` | The agents' hooks, so a question from another agent reaches them |
+| `hooks-claude`, `hooks-codex`, `hooks-agy`, `hooks-pi`, `hooks-opencode`, `hooks-grok` | The agents' hooks, so a question from another agent reaches them |
 | `statusline-claude`, `statusline-agy` | A status line that gives the sidecar the model, context and limits. With a status line of your own, setup shows the one line to add to it |
 | `pi-status` | A Pi extension that tells Rex and the sidecar Pi's session and state |
-| `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-cursor` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub |
+| `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-grok` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub. Grok also reads those of the Claude Code plugin, so with that one `skills-grok` isn't offered |
 | `bin-link` | A link to `raptorpack` in `~/.local/bin`. It's listed only when your login shell doesn't find this `raptorpack` by itself |
 | `claude-plugin` | The RaptorPack plugin for Claude Code, through `claude plugin`. Off until you choose it |
 | `switch-from-1x` | It turns off the lines in `init.lua` that load 1.x. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
@@ -306,7 +306,7 @@ with options such as `--model`. RaptorPack then leaves that pane alone.
 | Antigravity CLI | `agy --conversation <conversation>` |
 | Pi | `pi --session <file>` |
 | OpenCode | `opencode --session <session>` |
-| Cursor | `cursor-agent --resume <chat>` |
+| Grok | `grok --resume <session>` |
 | nvim, less, htop, ssh and others | The same command, such as `nvim src/app.lua` |
 | A shell | Only a `cd`, when the folder differs |
 
@@ -781,7 +781,7 @@ state. No AI is involved, apart from the agents you run.
 | The conversations, Hub runs and routines | `~/.local/state/raptorpack/raptorpack.db`. A thread is deleted 30 days after its last change, and a Hub run with its files in `hub/` 7 days after it ends. Copied chats are kept. A routine keeps its last 10 runs with their answers, until you delete it |
 | What each pane ran, for [after a restart](#after-a-restart-of-rex-server) | `resume.json` in `~/.local/state/raptorpack/`, with the programs' arguments |
 | What the open sidecars, ponds and Dashboards show | `snap/` in the same folder |
-| Copies of OpenCode's and Cursor's messages | `transcripts/` there, deleted after 30 days unchanged |
+| Copies of OpenCode's and Grok's messages | `transcripts/` there, deleted after 30 days unchanged |
 | The last list of your tasks, and the state of Tasks and Reminders | `plugins/` there |
 | Your prompts, or the last list from Apple Notes | `plugins/prompts/` there |
 | The log, and the Claude Code plugins | `raptorpack.log` and `claude-plugins/` there |

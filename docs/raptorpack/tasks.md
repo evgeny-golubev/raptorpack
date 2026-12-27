@@ -245,7 +245,7 @@ in one line and continue the work.
 | Antigravity CLI (`agy`) | `~/.gemini/AGENTS.md`. agy also reads `~/.gemini/GEMINI.md`, but Gemini CLI reads that file too. agy adds every rule file it finds, so use one of them |
 | Pi | `~/.pi/agent/AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` |
-| Cursor | The repository's `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/`; `cursor-agent` reads these from the project |
+| Grok | `~/.grok/AGENTS.md` |
 
 **2. No approval prompts for `list` and `add`.** An agent that has to ask before each
 call tends to skip it. `done` isn't here, so you still approve that one. In Claude Code, add to `permissions.allow` in
@@ -265,7 +265,7 @@ the arguments:
 "command(raptorpack tasks --reminders list)", "command(raptorpack tasks --reminders add)"
 ```
 
-Codex, Pi, OpenCode and Cursor have their own approval settings; allow the same
+Codex, Pi, OpenCode and Grok have their own approval settings; allow the same
 commands there.
 
 **3. A reminder with every prompt (Claude Code).** An instruction read once at the

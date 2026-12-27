@@ -479,8 +479,8 @@ follow it. Start the agent from a shell with the exports, and Codex only as
 `codex --no-daemon`.
 
 `setup --only skills-<agent>` copies both skills into the agent's real folder, as
-`RAPTORPACK_HOME` doesn't move it. Codex, Pi and OpenCode follow `CODEX_HOME`,
-`PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME`, but agy and Cursor have no such variable.
+`RAPTORPACK_HOME` doesn't move it. Codex, Pi, OpenCode and Grok follow `CODEX_HOME`,
+`PI_CODING_AGENT_DIR`, `XDG_CONFIG_HOME` and `GROK_HOME`, but agy has no such variable.
 So run it with `--dry-run` first, and without it only when it's fine to change those
 folders. A skill folder
 that 1.x linked makes the item `unavailable`, and the agent keeps reading the 1.x
@@ -745,7 +745,7 @@ B=~/raptorpack-backup && mkdir -m 700 "$B" && (cd ~ && for path in \
 	.local/bin/raptorpack .local/bin/raptorpack.raptorpack-backup \
 	.claude/settings.json .claude/plugins/installed_plugins.json .claude/plugins/known_marketplaces.json \
 	.codex/hooks.json .codex/skills .gemini/config .gemini/antigravity-cli/settings.json \
-	.pi/agent/extensions .pi/agent/skills .config/opencode/plugins .config/opencode/skills .cursor/skills; do
+	.pi/agent/extensions .pi/agent/skills .config/opencode/plugins .config/opencode/skills .cursor/skills .grok/hooks .grok/skills; do
 	if [ -e "$path" ] || [ -L "$path" ]; then echo "$path"; fi
 done | tar -cf "$B/home.tar" --exclude '*.sock' -T -)
 tar -tf "$B/home.tar" | head

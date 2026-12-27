@@ -18,15 +18,16 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
 | `raptorpack setup --only hooks-agy` | `~/.gemini/config/hooks.json` |
 | `raptorpack setup --only hooks-pi` | `~/.pi/agent/extensions/raptorpack.ts` |
 | `raptorpack setup --only hooks-opencode` | `~/.config/opencode/plugins/raptorpack.ts` |
+| `raptorpack setup --only hooks-grok` | `~/.grok/hooks/raptorpack.json` |
 | Trusting the hooks in Codex | `~/.codex/config.toml`, changed by Codex itself |
 | `raptorpack uninstall` | Takes our part out of the files that setup changed |
 
-- `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME`
-  move these files. Setup shows the full paths and asks before it writes.
+- `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `XDG_CONFIG_HOME`
+  and `GROK_HOME` move these files. Setup shows the full paths and asks before it writes.
 - Beside a changed file you get a copy, `<file>.raptorpack-backup`.
 - Keep this checkout and its `bin/` where they are until you have uninstalled. The
   hooks run `bin/raptorpack` by its full path, also in agents outside the trial.
-- Every Claude, Codex, agy, Pi or OpenCode on this Mac loads the new hooks, also
+- Every Claude, Codex, agy, Pi, OpenCode or Grok on this Mac loads the new hooks, also
   outside the trial. There they find no daemon and do nothing.
 - **What a trial must not do** is in
   [Running a build beside an installed one](developing.md#running-a-build-beside-an-installed-one):
@@ -219,10 +220,20 @@ each time a turn ends.
 - **Cancelled turn.** Send a text while OpenCode is busy, then cancel the turn.
   Known limit: the waiting text may start OpenCode again. Note what happens.
 
-## Cursor
+## Grok
 
-Cursor has no hooks of ours, so there is nothing to check here. It gets a request
-as a typed line, see the results.
+Grok runs hooks only in a folder that you trust: answer its question first. `/hooks`
+shows ours.
+
+- **Busy.** Type "Run `sleep 10` three times, as separate commands." Send a text
+  during the first one. LAST HOOK says `post-tool`.
+- **End of a turn.** Type "Count to 200 in words, without commands." Send a text
+  while Grok writes. It goes on with the text, and LAST HOOK says `stop`.
+- **Idle.** Send a text while Grok is idle. Nothing happens, which is right. Type
+  any prompt that runs a command. Grok gets the text in that turn.
+- **Subagent.** Type "Start one subagent that runs `sleep 10` three times, as
+  separate commands, and wait for it." Send a text meanwhile. The main agent
+  answers it.
 
 ## Undo
 

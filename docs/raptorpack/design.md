@@ -1121,7 +1121,7 @@ stays static). Command lines use the standard `flag` package.
 | Claude Code's marketplace, written by setup | `~/.local/state/raptorpack/claude-plugins/`, with `.new` or `.old` after it while it is replaced |
 | Plugins and options that setup still has to put back into Claude Code | `~/.local/state/raptorpack/claude-plugin-options.json` |
 | Saved status line input | Where 1.x has it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
-| OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
+| OpenCode and Grok messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | The data of Tasks and Reminders: `tasks_state.json` or `reminders_state.json`, `view.json`, `refresh.lock` and `refresh.dirty` | `~/.local/state/raptorpack/plugins/tasks/` and `reminders/` |
 | Google Tasks' client and sign-in | The macOS Keychain, service `google-tasks-client`, as in 1.x. Outside `RAPTORPACK_HOME` |
 
@@ -1208,7 +1208,7 @@ RaptorPack needs Rex Server 1.1 or later. What follows was checked by hand on
 - `client.perform` asks Rex.app for what only it can do: select a session
   (`session.select`), mark a tab unread (`client.tab.unread`), go back
   (`client.navigate.back`).
-- `input` takes `{"parts":[{"paste":"…"},{"key":"enter"}]}`. Cursor drops an
+- `input` takes `{"parts":[{"paste":"…"},{"key":"enter"}]}`. Cursor's CLI dropped an
   Enter sent in the same write as a paste, so send Enter 0.5 s later, as
   1.x did.
 - A new connection with the old reconnect token got a new client ID and no
@@ -1284,14 +1284,14 @@ read: `who`, `status` with `own_states`, waits, `hub status`, the Hub runs in
 AGENTS, and the Dashboard.
 
 **Finding agents.** Only the file name in `argv0` counts, in any case: `claude`,
-`codex`, `agy`, `pi`, `opencode` or `.opencode`, `cursor-agent` or `agent`. The
+`codex`, `agy`, `pi`, `opencode` or `.opencode`, `grok` or `agent`. The
 pane's foreground program is looked at first, then the programs it runs under,
 nearest first. In a pane labelled `Hub: …` the direct children of the foreground
 program count too. Rex starts that pane's program under `login`, which stays in
 the foreground, so then the children of its child count, and nothing below them.
 Rex can't tell such an agent's folder, so `lsof` does. An agent process is its
 kind, PID and start time, which comes from `ps`, so a reused PID isn't the same
-agent. A shell or a launcher (Cursor, Pi) can become the agent under the same PID
+agent. A shell or a launcher (Grok, Pi) can become the agent under the same PID
 without a `process_changed`. So a new pane without an agent, and one whose process
 changed, gets three more looks, 1, 3 and 6 seconds later, or until the agent is
 found. Each is one call to Rex, and `ps` runs only for an agent that was found. A
@@ -1667,7 +1667,7 @@ works:
    command fails or takes over 5 seconds, that request is typed for that Codex
    instead. After a timeout Codex can then have it twice.
 3. **The doorbell:** one typed line and Enter. It needs no hook, so it's the
-   baseline. It was tried with agy, Codex and Cursor, not yet with Claude, Pi or
+   baseline. It was tried with agy, Codex and Grok, not yet with Claude, Pi or
    OpenCode. The agent must have been idle for a second, since one that quits is
    idle for a moment too, and the line would land in the shell it leaves.
 4. Else the request waits, also while an agent without a busy route works.
@@ -1701,7 +1701,7 @@ the line can be pasted twice.
 | OpenCode 1 | Waits | Doorbell. The plugin calls `client.session.promptAsync` on `session.idle`, but only for `hook-test`, since its check didn't run |
 | OpenCode 2 | Waits | Doorbell: it runs no version 1 plugins, and its own run in one server outside the panes |
 | Pi | The extension calls `pi.sendUserMessage(text, { deliverAs: "steer" })` | The same call; Pi ignores `deliverAs` then. Else the doorbell |
-| Cursor | Waits | Doorbell |
+| Grok | `PostToolUse` and, for a text that came in during the turn, `Stop` print `hookSpecificOutput.additionalContext` | Doorbell: Grok has no `asyncRewake` |
 
 `hookSpecificOutput` also has the event's name as `hookEventName`. Without a text
 a hook prints nothing. The names of the events in `raptorpack hook <agent> <event>`:
@@ -1711,7 +1711,12 @@ a hook prints nothing. The names of the events in `raptorpack hook <agent> <even
 | `claude` | `post-tool`, and `wait` for the waiter |
 | `codex` | `session-start`, `pre-tool`, `post-tool`, `stop` |
 | `agy` | `pre-invocation`, `stop` |
+| `grok` | `post-tool`, `stop` |
 | `pi`, `opencode` | None: prints `{"id","text"}` or nothing. `done <id>` confirms |
+
+Grok also runs Claude Code's hooks from `~/.claude/settings.json`. Those do nothing
+there, since a hook only works for the agent that it is named after: the nearest agent
+above it. Grok runs its stop hooks once more when it quits, and ours then does nothing.
 
 - **Claude's waiter** takes a text at once while it's open, also when Claude is
   busy. `PostToolUse` gets one only when no waiter is open. One wake-up takes all
@@ -1805,8 +1810,10 @@ fails with exit code 127.
   delivered, unless `--announce false`, and the prompt says to look for it with
   `read` once the task is done and answer it by its number. Codex starts with
   `--no-daemon`.
+- `--readonly` starts a Grok oneshot with `--sandbox read-only`. Temporary folders
+  and `~/.grok` stay writable in it.
 - A Codex task always comes after `--`. A oneshot's task that is one lower-case
-  word, such as `review` or `status`, gets a space in front, so that Codex or Cursor
+  word, such as `review` or `status`, gets a space in front, so that Codex or Grok
   don't take it for one of their own commands. On 2026-12-17 with codex-cli 0.178.0,
   a oneshot task of one word went in after `--`.
 - `--args` is split on spaces and takes no quotes. It refuses `--` too, since the
@@ -1869,7 +1876,7 @@ back, the daemon opens the same run again: same ID, name and folder, minimized o
 docked where it was. The agent resumes its session with the run's `args`, Codex
 with `--no-daemon`, and doesn't get its task again. The command is saved while the
 partner runs, once its session has a message. While the agent's files can't tell its
-session for a time, as Cursor's when another pane may have the chat, the saved
+session for a time, the saved
 command stays. On 2026-12-17 with codex-cli 0.178.0, a Codex partner came back as
 `codex resume --no-daemon <id>` with its session. Without a saved command the agent
 starts again with its task and how to talk, as in 1.x, but the task isn't posted
@@ -1981,6 +1988,7 @@ new or changed in 2.5:
 | `hooks-agy` | The named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` |
 | `hooks-pi` | `extensions/raptorpack.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `hooks-opencode` | `opencode/plugins/raptorpack.ts` in `$XDG_CONFIG_HOME` or `~/.config` |
+| `hooks-grok` | `hooks/raptorpack.json` with `PostToolUse` and `Stop` in `$GROK_HOME` or `~/.grok` |
 | `statusline-claude` | `statusLine` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `statusline-agy` | `statusLine` in `~/.gemini/antigravity-cli/settings.json` |
 | `pi-status` | `extensions/rex-status.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, which tells Rex and the sidecar Pi's session and state |
@@ -1988,7 +1996,7 @@ new or changed in 2.5:
 | `skills-agy` | The same two in `~/.gemini/config/skills` |
 | `skills-pi` | The same two in `skills` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `skills-opencode` | The same two in `opencode/skills` in `$XDG_CONFIG_HOME` or `~/.config` |
-| `skills-cursor` | The same two in `~/.cursor/skills` |
+| `skills-grok` | The same two in `skills` in `$GROK_HOME` or `~/.grok`. `unavailable` while the Claude Code plugin is on, since Grok loads that too and would have each skill twice |
 | `bin-link` | `~/.local/bin/raptorpack`, a link to the binary. Offered only when the login shell's `PATH` finds another `raptorpack`, or none. When that `PATH` is unknown, there is no such item |
 | `claude-plugin` | No file in Claude's folders: `claude plugin` installs the RaptorPack plugin from the marketplace in the binary, which setup writes to the state folder |
 
@@ -2015,8 +2023,8 @@ new or changed in 2.5:
 - The skills are those of the RaptorPack plugin, which Claude Code gets from the plugin
   itself. Up to 2.0.0-beta.3 they were rex-chat and rex-hub: a copy that
   `installed.json` lists under the old folder is removed by `setup` and `uninstall`,
-  and a folder of that name that isn't listed is the user's and stays. A skills item takes OpenCode 2 too, as a skill needs no plugin API. Cursor
-  also reads `~/.codex/skills`, so with both items it may see each skill twice.
+  and a folder of that name that isn't listed is the user's and stays. A skills item takes OpenCode 2 too, as a skill needs no plugin API. What 2.7
+  put into `~/.cursor/skills` for Cursor's CLI is listed as "Cursor skills (to remove)", and `setup` takes it out: Grok reads that folder too.
 - 1.x told users to link a skill's folder into its checkout. Such a linked folder
   makes the skills item `unavailable`, and the message says to delete the link. A
   user's own `SKILL.md` of the same name is replaced only after a question, and

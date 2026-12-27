@@ -4,16 +4,17 @@ These notes say how RaptorPack finds each agent's session in a pane, and
 what it reads. The daemon does the reading, in `internal/agent/` and
 `internal/transcript/`, and the sidecar, the Dashboard and the crab pond draw what
 it found. RaptorPack keeps its copies of
-OpenCode's and Cursor's messages in `~/.local/state/raptorpack/transcripts/`.
+OpenCode's and Grok's messages in `~/.local/state/raptorpack/transcripts/`.
 
 Six agents work today: Claude Code, Codex, the
-[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and Cursor's CLI (`cursor-agent`). Adding another takes
+[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and
+[Grok](https://docs.grok.com/build/overview) (`grok`), which replaces Cursor's CLI. Adding another takes
 [an adapter in Go](#adding-an-agent).
 
 **On this page:** [What ships](#what-ships) ·
 [Setup at a glance](#setup-at-a-glance) · [Claude Code](#claude-code) ·
 [Codex](#codex) · [agy](#antigravity-cli-agy) · [Pi](#pi) · [OpenCode](#opencode) ·
-[Cursor](#cursor) ·
+[Grok](#grok) ·
 [Troubleshooting](#troubleshooting) · [Adding an agent](#adding-an-agent) ·
 [Tests](#tests)
 
@@ -31,7 +32,7 @@ don't need `sqlite3`.
 | agy | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
 | Pi | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
 | OpenCode | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in RaptorPack's `transcripts/` folder |
-| Cursor | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in RaptorPack's `transcripts/` folder |
+| Grok | Program name `grok` or `agent`, in any case | `~/.grok/active_sessions.json` (or under `$GROK_HOME`), else the session lock the process holds open | A copy of its messages in RaptorPack's `transcripts/` folder |
 
 An agent counts whether it runs in the pane's foreground or as the parent of
 the foreground command, so `claude` running `git` still counts.
@@ -49,7 +50,7 @@ outfits or exact session tracking:
 | [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof`) | `raptorpack setup --only statusline-agy` | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
 | [Pi](#pi) | None | `raptorpack setup --only pi-status` | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
 | [OpenCode](#opencode) | None (OpenCode 2.x) | None | — |
-| [Cursor](#cursor) | None | None | — |
+| [Grok](#grok) | None | None | — |
 
 ## Claude Code
 
@@ -295,68 +296,64 @@ under a lock.
 **What an OpenCode pane doesn't show:** GATE (permission requests live only in
 OpenCode's memory). Usage limits aren't recorded.
 
-## Cursor
+## Grok
 
 ### Setup
 
-No extra setup is needed. Chats are only read.
+No extra setup is needed. Sessions are only read.
 
 ### How it works
 
-Cursor's CLI runs as `cursor-agent`, or `agent` for short. It keeps each chat
-as a SQLite file, `~/.cursor/chats/<md5 of the folder>/<chat>/store.db`.
+Grok runs as `grok`, or `agent` for short. It keeps each session as a SQLite file,
+`~/.grok/agent-host/sessions/<session>/session.sqlite`, and a log in JSON lines under
+`~/.grok/agent-host/projects/<folder>/agent-transcripts/`. With `$GROK_HOME` set,
+both are there instead of in `~/.grok`.
 
-**Finding a pane's chat.** The chat named with `--resume <chat>` on the
-command line wins. Otherwise it's the newest chat in the pane's folder that
-was created since this `cursor-agent` started, isn't a subagent's and that no
-other Cursor pane in the folder holds. Cursor only creates the chat with your first prompt, so a
-new pane has no session until then.
+**Finding a pane's session.** `~/.grok/active_sessions.json` lists the session of
+each open Grok by its PID. A `grok -p` isn't in it, but holds a lock file with the
+session's ID, which `lsof` shows. So two Groks in one folder are never mixed up.
 
-**What the sidecar reads.** The chat's `meta` row gives its name and last
-model, and its root blob lists the messages in order. Whenever the chat
-changes, the adapter copies them to
-`~/.local/state/raptorpack/transcripts/cursor/<chat>.jsonl`, one JSON message
+**What the sidecar reads.** The database gives the title, the model, the effort and
+the context, and its root blob lists the messages in order. Whenever they change, the
+adapter copies them to
+`~/.local/state/raptorpack/transcripts/grok/<session>.jsonl`, one JSON message
 per line. Each line gets the message's ID (`rexId`). A message that came
 after the first copy also gets the time a copy first saw it (`rexAt`), since
-Cursor stores no time for it. Copies untouched for 30 days are deleted.
+a message has no time of its own. Copies untouched for 30 days are deleted. The JSON
+log isn't enough by itself: it has no results of commands and tools.
 
 - Your prompts are the text inside `<user_query>`; the `<user_info>` preamble
-  Cursor adds to the first message is skipped.
+  Grok adds to the first message is skipped.
 - `Shell` calls count as commands. `Write`, `Edit`, `StrReplace`, `MultiEdit`
-  and `Delete` count as edits; Cursor logs no line numbers.
-- Cursor keeps no message times. A turn starts at the `<timestamp>` Cursor
-  puts in each prompt and ends at an answer with no tool calls. Its length
-  shows only when that answer has a `rexAt`, so turns that ended before the
-  sidecar first copied the chat have none.
-- A subagent is a chat of its own in the same folder whose `meta` names the
-  parent chat (`subagentInfo`). It is finished once its chat ends with an
-  answer, or once the parent has the Task call's result. Cursor saves the
-  parent's Task call, with the subagent's description, only when every
-  subagent of that step is done.
-- The model shows as Cursor names it, and `auto-*` as Auto.
+  and `Delete` count as edits, without line numbers.
+- A turn starts at the `<timestamp>` in each prompt and ends at an answer with no
+  tool calls. Its length shows only when that answer has a `rexAt`, so turns that
+  ended before the sidecar first copied the session have none.
+- A subagent is a session of its own, with a folder in the log folder of its parent.
+  Its type and description come from the parent's log and show while it runs. It is
+  finished once its session ends with an answer, or once the parent has the result.
 
-**What a Cursor pane doesn't show:** GATE, effort, context % and usage limits. A
-Cursor crab wears the robot outfit.
+**What a Grok pane doesn't show:** GATE and usage limits.
 
-Cursor doesn't document this format; the adapter follows the CLI version
-2026.05.20. If a Cursor update changes it, the pane shows no
-session rather than an error.
+Grok doesn't document this format; the adapter follows version 2.0.25. If an update
+changes it, the pane shows no session rather than a wrong one.
 
 ### Known limits
 
 Rex reports only a program's name, so any program named `agent` counts as
-Cursor.
+Grok.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| An agent is recognised but its session is empty | Wait for Claude to write its session file, or send the first prompt in Codex, agy, Pi, OpenCode or Cursor. Process recognition alone does not identify a conversation. |
+| An agent is recognised but its session is empty | Wait for Claude to write its session file, or send the first prompt in Codex, agy, Pi, OpenCode or Grok. Process recognition alone does not identify a conversation. |
 | Codex shows the wrong thread | Give threads in the same folder distinct names. Check that `$CODEX_HOME` points to the intended profile. |
 | agy shows the wrong conversation | The folder fallback cannot distinguish panes in the same folder. Check that `lsof` can read the agy process's open presence lock. |
 | A Pi pane shows the wrong session, or none | Install the Pi extension and restart Pi. Without it, only the folder's newest session since `pi` started is found. |
 | An OpenCode pane shows no session | Send the first prompt. Check that `~/.local/share/opencode/opencode.db` exists. |
-| A Cursor pane shows no session | Send the first prompt: Cursor creates the chat only then. Check that `~/.cursor/chats/` has a folder for the pane's folder. |
+| A Grok pane shows no session | Send the first prompt. Check that `~/.grok/active_sessions.json` lists the process. |
+| Cursor's CLI isn't recognised any more | Since 2.8 RaptorPack works with `grok` instead. |
 | Model or usage fields are missing | Check the Claude or agy status line setup, or the Pi extension. Only fields present in the saved JSON or transcript can be shown. |
 
 The adapters follow each CLI's local storage format. After a CLI update,

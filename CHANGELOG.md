@@ -3,6 +3,39 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.8.0 — 2026-12-27
+
+Cursor's CLI is now Grok, and RaptorPack works with `grok` instead of `cursor-agent`.
+
+> [!IMPORTANT]
+> **RaptorPack 2.8 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. **On the stable Rex, use RaptorPack
+> 2.0.0.** [How to install it](README.md#on-the-stable-rex-raptorpack-200). For 2.8, choose
+> the Snapshot channel in Rex's settings.
+>
+> **RaptorPack no longer recognises or starts `cursor-agent`.** Stay on 2.7 if you
+> still use it.
+
+### What to do
+
+1. Run `raptorpack setup`. It installs the hooks for Grok, and takes out the skills
+   that it once put into `~/.cursor/skills`.
+2. Restart each Grok that runs. Grok runs hooks only in folders that you trust.
+
+Saved routines, Hub partners and plugin options that say `cursor` start `grok` from
+now on, and `raptorpack hub run cursor` does too.
+
+### What's new
+
+- **Grok's sessions show in full:** effort and context %, and each subagent's name
+  while it still runs. [How it works →](agents/README.md#grok)
+- **Two Groks in one folder are never mixed up.** Each pane's session comes from Grok's
+  own list, and isn't guessed from the folder.
+- **Questions reach a busy Grok.** Hooks hand it a request from another agent between
+  two tool calls or at the end of its turn. An idle Grok still gets a typed line.
+- **`--readonly` is now Grok's read-only sandbox,** for `raptorpack hub run` and
+  the plugin's reviews. Temporary folders stay writable.
+
 ## v2.7.0 — 2026-12-27
 
 The sidecar gets a Prompts tab for the texts you give your agents again and again.
