@@ -499,11 +499,10 @@ before it runs. An agent never does such a step on its own, and one OK is for on
 
 Before you start, this should be true:
 
-- `v2` has 2.0 and 2.5, `main` has 1.x at `v1.10.0`, and `v1` keeps 1.x at the same
-  commit. The renamed repository and the tap `evgeny-golubev/homebrew-tap` are there
-  since the betas.
-- GitHub's latest release is v1.10.0, which has no files. v2.0.0 is marked as a
-  pre-release.
+- `v2` has RaptorPack 2, and `main` is at its newest release. `v1` keeps 1.x at `v1.10.0`.
+- GitHub's latest release is the newest stable 2.x. v2.0.0 is a normal release too, since
+  the README sends users of the stable Rex to it. Change that text once a stable Rex has
+  Rex Server 1.1.
 - **Never delete `v1` or `v2`.** 1.x users stay on `v1`, and 2.0.0-beta.4 installs get
   their Claude Code marketplace from `v2`.
 
@@ -554,13 +553,11 @@ release, and GitHub then makes it the latest one.
 
 | | Latest release | Pre-release |
 | --- | --- | --- |
-| `raptorpack update` | Works for 2.0.0 and 2.5.0 | Fails with "can't find the latest release", since it reads `releases/latest/download/checksums.txt` and v1.10.0 has no such file |
+| `raptorpack update` | Installs 2.5.0 | Stays at the latest release before it |
 | `brew upgrade raptorpack` | Works | Works, since the cask gets 2.5.0 either way |
-| The repository's page | Shows 2.5.0 as the latest | Shows v1.10.0 as the latest |
+| The repository's page | Shows 2.5.0 as the latest | Shows the release before it as the latest |
 
-So a pre-release doesn't keep 2.5.0 from Homebrew's users. It only leaves 2.0.0 and
-2.5.0 without `raptorpack update`. They run `brew upgrade raptorpack`, then
-`raptorpack setup`.
+So a pre-release doesn't keep 2.5.0 from Homebrew's users.
 
 ### 6. Push the branch
 
@@ -572,8 +569,8 @@ So a pre-release doesn't keep 2.5.0 from Homebrew's users. It only leaves 2.0.0 
 git push origin v2
 ```
 
-To undo it, with another **OK**, since it is a forced push:
-`git push --force-with-lease origin 'v2.0.0^{commit}:refs/heads/v2'`.
+To undo it, with another **OK**, since it is a forced push, push the release before with
+`--force-with-lease`.
 
 ### 7. Tag it
 
@@ -660,8 +657,7 @@ curl -fsSL https://github.com/evgeny-golubev/raptorpack/releases/latest/download
 ```
 
 They print `false`, two archives and `checksums.txt`, then `v2.5.0`, and then two lines
-with `raptorpack_2.5.0_darwin_`. For a pre-release they print `true` and `v1.10.0`, and
-`curl` fails with 404.
+with `raptorpack_2.5.0_darwin_`. For a pre-release they print `true` and the release before.
 
 **OK** for the rest, since it changes this Mac. It also moves your Rex and agents from
 the trial's build to Homebrew's. Give the full path, since `raptorpack` alone may still
@@ -681,58 +677,30 @@ RP="$(brew --prefix)/bin/raptorpack"
 If Homebrew has no RaptorPack yet, the second one is
 `brew install evgeny-golubev/tap/raptorpack`. `version` says `raptorpack 2.5.0`, `doctor`
 finds no problem, and the last one says that 2.5.0 is the latest version. For a
-pre-release, it says that it can't find the latest release. To undo it,
+pre-release, it names the release before. To undo it,
 use the way back in the trial, with `"$RP"` for `bin/raptorpack`.
 
-### 10. Decide about `main`
+### 10. Move `main`
 
-Whether `main` moves from 1.x to 2.5 is the maintainer's choice, and 2.5.0 works
-either way.
+`main` is the repository's page and what a new clone gets, so it follows each stable
+release. 2.0.0's setup also adds its Claude Code marketplace from `main`. It moved from 1.x
+to RaptorPack with 2.6.0.
 
-- **It stays:** the repository's page and a new clone show 1.x. Nothing changes for
-  1.x users. 2.0.0's setup can't newly install its Claude Code plugin, since it adds the
-  marketplace from `main`, and 1.x's has another name, `rex-extensions`.
-- **It moves:** the page shows 2.5. A 1.x checkout that follows `main` loses its
-  extensions with the next `git pull`, and its `require("extensions.rex-…")` lines
-  fail until the user moves to RaptorPack or to `v1`. So announce it first. 2.0.0 adds
-  its Claude Code marketplace from `main`, and then gets 2.5's plugins.
-
-Try it before you decide. This plays that `git pull` in a throwaway folder and changes
-nothing of yours:
-
-```sh
-make build
-D=$(mktemp -d /private/tmp/rp-1x.XXXXXX) && echo "$D"
-E="$D/.config/rex/extensions"
-git clone -q . "$E" && git -C "$E" checkout -q -B main v1.10.0
-echo '{"auto_show": false, "tabs": {"order": ["Session", "Changes", "Tasks"]}}' >"$E/rex-sidecar/settings.json"
-echo 'require("extensions.rex-sidecar")' >"$D/.config/rex/init.lua"
-git -C "$E" merge -q --ff-only origin/v2
-env -i HOME="$D" PATH=/usr/bin:/bin SHELL=/bin/sh REX_SERVER="unix://$D/none" "$PWD/bin/raptorpack" setup --dry-run --import
-git -C "$E" checkout -q v1.10.0 && ls -d "$E"/rex-*
-```
-
-Setup must list the auto-show and the tabs Changes and Tasks from the 1.x settings,
-and turn the `rex-sidecar` line off. The last command shows the five 1.x extensions
-again. Then delete the folder that the second command printed.
-
-**OK** for the move. Before it: `git merge-base --is-ancestor origin/main v2.5.0 && echo ok`
-prints `ok`.
+**OK.** Before it: `git merge-base --is-ancestor origin/main v2.5.0 && echo ok` prints `ok`.
 
 ```sh
 git push origin 'v2.5.0^{commit}:refs/heads/main'
 ```
 
-To undo it, with another **OK**: `git push --force-with-lease origin origin/v1:refs/heads/main`.
-Anyone who pulled in the meantime has to run `git fetch` and
-`git reset --hard origin/main` in their checkout. That drops their uncommitted changes.
+To undo it, with another **OK**: push the release before with `--force-with-lease`, such as
+`git push --force-with-lease origin 'v2.6.0^{commit}:refs/heads/main'`. Anyone who pulled in
+the meantime has to run `git fetch` and `git reset --hard origin/main` in their checkout.
+That drops their uncommitted changes.
 
 ### 11. Announce it
 
-**OK**, for the text and the places. Say that 2.5 needs Rex Server 1.1, that the crab
-pond and coming back after a restart are on by default, and that 2.0's custom plugins
-are gone. If `main` moves, say on which day, and how to stay on 1.x. Then set "Stages"
-in [design.md](design.md#stages) to released.
+**OK**, for the text and the places. Say which Rex Server it needs, what users of the stable
+Rex should install, and what works differently.
 
 ### Beta releases
 
@@ -798,7 +766,7 @@ Go on only if you understand each line. Look above all at these:
 - If `~/.config/rex/extensions` is a link, a folder takes its place. The preview names
   what else is behind it and won't load.
 - If the Claude Code plugin comes from a checkout, the preview says that uninstall puts
-  that marketplace back once no other plugin comes from RaptorPack's. See "The way back".
+  that marketplace back once no other plugin comes from RaptorPack's. See [The way back](#the-way-back).
 - An item "was edited" when it has changes of yours.
 
 **3. Switch.**
@@ -828,7 +796,9 @@ it again, or go back as below. Then do its "Next steps", and restart your agents
 Known limits are in the [changelog](../../CHANGELOG.md). The log is
 `~/.local/state/raptorpack/raptorpack.log`.
 
-**The way back.** First look for other Claude Code plugins from RaptorPack's
+### The way back
+
+First look for other Claude Code plugins from RaptorPack's
 marketplace. While one is there, uninstall can't put your earlier marketplace back:
 
 ```sh
@@ -870,13 +840,15 @@ under "To have that one back", if it did. Then:
   ```
 
 - **To 2.5:** see [Going back from 2.6 to 2.5](#going-back-from-26-to-25).
+- **To 2.0, from 2.6:** 2.0 can't open 2.6's database either. Put the copy from before 2.6 in
+  its place, or move it away, as in [Going back from 2.6 to 2.5](#going-back-from-26-to-25).
 - **To 2.0, always:** before you run 2.0's setup as below, delete the `[resume]` table,
   with its `enabled` and `mode`, from `~/.config/raptorpack/config.toml` if it is there.
   2.0 doesn't know it, and then reads none of your settings. Afterwards, 2.0's `doctor`
   must not say that the settings can't be read.
 - **To 2.0, if 2.0's setup had installed the Claude Code plugin:** 2.5's uninstall
-  doesn't bring that one back, and 2.0's setup can't add its marketplace while `main` is
-  1.x. So before you run 2.0's setup as below, run:
+  doesn't bring that one back, and 2.0's setup would add the marketplace of `main`, which
+  has the newest plugins. So before you run 2.0's setup as below, run:
 
   ```sh
   claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v2.0.0'
@@ -886,10 +858,7 @@ under "To have that one back", if it did. Then:
   in Claude Code. Install the other plugins that you had again too, such as
   `claude plugin install raptorpack-skill-eval@raptorpack`, and set their options. This
   was tried only with a stub `claude`.
-- **To 2.0, while Homebrew still has 2.0.0:** `"$(brew --prefix)/bin/raptorpack" version`
-  says `raptorpack 2.0.0`. Run `"$(brew --prefix)/bin/raptorpack" setup`, then
-  `rex config reload`.
-- **To 2.0, once Homebrew has 2.5:** get the old binary from its release, for an Intel
+- **To 2.0:** get the old binary from its release, for an Intel
   Mac with `amd64`, and keep it where it is as long as you use it:
 
   ```sh

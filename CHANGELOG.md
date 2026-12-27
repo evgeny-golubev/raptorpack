@@ -3,16 +3,26 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.6.0 — unreleased
+## v2.6.0 — 2026-12-27
 
 The Agent Dashboard now looks and works like the sidecar, and agents can do saved
 tasks on a schedule.
 
 > [!IMPORTANT]
 > **RaptorPack 2.6 needs Rex Server 1.1 or later,** which isn't in a stable Rex
-> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
-> 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
-> RaptorPack you have.
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. **On the stable Rex, use RaptorPack
+> 2.0.0.** [How to install it](README.md#on-the-stable-rex-raptorpack-200). For 2.6, choose
+> the Snapshot channel in Rex's settings.
+>
+> **Still on rex-extensions 1.x?** `main` is RaptorPack now. A `git pull` in
+> `~/.config/rex/extensions` removes the 1.x extensions, and your
+> `require("extensions.rex-…")` lines then fail. [Move to
+> RaptorPack](README.md#coming-from-rex-extensions-1x), or stay on 1.x with its branch:
+>
+> ```sh
+> git -C ~/.config/rex/extensions fetch
+> git -C ~/.config/rex/extensions checkout v1
+> ```
 >
 > **You can't simply go back to 2.5.** 2.6 changes the database, and then 2.5 can't
 > open it: its chats and Hub stop working. The update itself keeps your chats and

@@ -72,7 +72,7 @@ Tasks without a date, or due later than that, aren't in the tab.
   opens the settings, and `PgUp` `PgDn` and the mouse wheel scroll.
 
 Earlier versions could also rate, move, edit and delete tasks in the tab, and had a
-daily review and reports from agents. 2.5 doesn't. Use the app of Google or Apple
+daily review and reports from agents. Since 2.5 it doesn't. Use the app of Google or Apple
 for the rest.
 
 ## How tasks are read

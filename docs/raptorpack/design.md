@@ -2356,9 +2356,9 @@ starts the daemon first, and turning the setting off later closes nothing.
 | 4 Hub | Hub runs in AGENTS |
 | 5 Dashboard | The Dashboard, the crab pond and resume |
 | 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
-| 7 Release | Docs and pictures. Only the release itself is left, see [Making a release](developing.md#making-a-release) |
+| 7 Release | Docs, pictures and the release |
 
-2.6 had one plan, `docs/plans/completed/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
+All of 2.5 is released, and so is 2.6. 2.6 had one plan, `docs/plans/completed/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 
 Rules for the plans: a task lists every file it touches, shared ones such as
 `go.mod`, `Makefile`, `internal/cli/cli.go`, `internal/wire/wire.go` and

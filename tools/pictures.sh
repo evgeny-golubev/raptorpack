@@ -115,7 +115,7 @@ S=$(new_session pictures) || exit 1
 shell=$(focused_block "$S") || exit 1
 
 SIDE=$(open_sidecar "$S" "$shell") || exit 1
-resize "$SIDE" 54 90
+resize "$SIDE" 54 68
 FEED=$(feed_of "$SIDE") || exit 1
 
 capture sidecar "$FEED" "$SIDE" "LOG" session

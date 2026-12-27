@@ -12,14 +12,16 @@ Cursor's CLI (`cursor-agent`).
 
 > [!IMPORTANT]
 > **RaptorPack 2.6 needs Rex Server 1.1 or later,** which isn't in a stable Rex
-> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
-> 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
-> RaptorPack you have. `rex server status` shows your version. On an older server,
-> setup leaves the Rex plugin out and tells you to update Rex.
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. `rex server status` shows your version.
 >
-> **Still on rex-extensions 1.x?** RaptorPack replaces all of it, and setup can
-> copy your settings, tasks and chats. See
-> [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x).
+> - **On the stable Rex, use RaptorPack 2.0.0.**
+>   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.6.
+> - **For 2.6,** choose the Snapshot channel in Rex's settings. On an older server, setup
+>   leaves the Rex plugin out and tells you to update Rex.
+>
+> **Still on rex-extensions 1.x?** `main` is RaptorPack now, so a `git pull` in
+> `~/.config/rex/extensions` removes the 1.x extensions. The branch `v1` keeps them.
+> [Move to RaptorPack, or stay on 1.x](#coming-from-rex-extensions-1x).
 >
 > **On RaptorPack 2.0?** See [Coming from 2.0](#coming-from-20).
 
@@ -74,7 +76,8 @@ installs it. If you download the binary yourself from the
 **Requirements:**
 
 - macOS on Apple silicon or Intel.
-- Rex Server 1.1 or later.
+- Rex Server 1.1 or later. For an older one, see
+  [RaptorPack 2.0.0](#on-the-stable-rex-raptorpack-200).
 - The CLI of each agent you use. The hooks for Claude Code need Claude Code
   2.1.69 or later.
 - For OpenCode: RaptorPack reads sessions from OpenCode 2 on, but the hooks
@@ -86,6 +89,37 @@ Optional tools, for the features that use them:
 | --- | --- |
 | Pull requests in the Changes tab | [`gh`](https://cli.github.com), signed in (`brew install gh`, `gh auth login`) |
 | The RaptorPack plugin for Claude Code | `git`, `jq` and the reviewer agent's CLI; `gh` signed in for review-pr and release |
+
+### On the stable Rex: RaptorPack 2.0.0
+
+Homebrew has only the newest version, so get 2.0.0 from
+[its release](https://github.com/evgeny-golubev/raptorpack/releases/tag/v2.0.0). For an
+Intel Mac, put `amd64` in place of `arm64`:
+
+```sh
+mkdir -p ~/raptorpack-2.0 && cd ~/raptorpack-2.0
+curl -fL https://github.com/evgeny-golubev/raptorpack/releases/download/v2.0.0/raptorpack_2.0.0_darwin_arm64.tar.gz | tar -xz
+./raptorpack setup
+```
+
+Keep the folder: the hooks run the program in it.
+
+- **What doesn't work on Rex Server 1.0.1:** typing into panes. That covers Hub messages,
+  partners, councils, and waking idle agents with a typed line. The sidecar, its tabs,
+  the Dashboard, the crabs and the hooks work.
+- **What 2.0.0 lacks:** routines, coming back after a restart, and the newer Dashboard. See
+  [its README](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/README.md).
+- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.6.
+- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.6's.
+  Add 2.0.0's yourself:
+
+  ```sh
+  claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v2.0.0'
+  claude plugin install raptorpack@raptorpack
+  ```
+
+If you ran a newer RaptorPack on this Mac before, go back
+[in this order](docs/raptorpack/developing.md#the-way-back).
 
 ## First run
 
@@ -132,7 +166,7 @@ close it, it stays closed until the tab has no agent. To open or close it
 yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
-![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, ROUTINES with three routines, the last turn, CHAT with a held request and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
+![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, ROUTINES with three routines, the last turn, CHAT with a held request, the LOG, and a last row with the keys. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
 
 **Session** is the first tab. The top line has the time, the repository and
 how many agents need you, have failed, work, are done or are idle. Below it are
@@ -208,7 +242,7 @@ raptorpack settings set plugins.reminders on
 - **Tasks** and **Reminders:** see [Tasks and Reminders](#tasks-and-reminders).
 
 **Custom plugins are gone.** The plugins that you could write for RaptorPack
-2.0 don't run in 2.5, and nothing replaces them. Their files stay where they
+2.0 don't run since 2.5, and nothing replaces them. Their files stay where they
 are. [How they worked in 2.0 →](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/docs/raptorpack/plugins.md)
 
 ## Crab pond
@@ -568,9 +602,9 @@ pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sideca
 Crab panes of 1.x that are open stay until you close them.
 
 **Staying on 1.x.** The branch `v1` keeps the old extensions, and the tag
-`v1.10.0` is their last release. `main` can move on to RaptorPack, and a
-`git pull` there then removes the extensions that your `init.lua` loads. So put
-your checkout on `v1`:
+`v1.10.0` is their last release. `main` has been RaptorPack since 2.6.0, so a
+`git pull` there removes the extensions that your `init.lua` loads. Put your
+checkout on `v1`, before or after that:
 
 ```sh
 git -C ~/.config/rex/extensions fetch
@@ -601,8 +635,8 @@ claude plugin install rex-skill-eval@rex-extensions
 
 ## Coming from 2.0
 
-Update Rex first: 2.5 needs Rex Server 1.1 or later, and its sidecar doesn't work
-on an older one. Then:
+Update Rex first: 2.6 needs Rex Server 1.1 or later, and its sidecar doesn't work
+on an older one. Until you can, stay on 2.0.0. Then:
 
 ```sh
 brew upgrade raptorpack
@@ -619,7 +653,7 @@ of Rex Server. Both can be turned off in the [settings](#settings).
 
 **What has another name:**
 
-| In 2.0 | In 2.5 |
+| In 2.0 | Now |
 | --- | --- |
 | `raptorpack plugin enable changes`, or `setup --only plugin-changes` | `raptorpack settings set plugins.changes on`, and the same for `tasks` and `reminders` |
 | `raptorpack plugin call tasks list`, `add` | `raptorpack tasks list`, `add` |
