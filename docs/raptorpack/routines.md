@@ -16,10 +16,10 @@ want, a schedule. RaptorPack starts the agent for you and keeps the answers.
 ## Your first routine
 
 Run **RaptorPack: Add Routine…** from the palette, or press `+` in the sidecar or
-the [Dashboard](../../README.md#agent-dashboard). Rex asks one question after the
-other. For a check of your dependencies, answer:
+the [Dashboard](../../README.md#agent-dashboard). A float then takes you through the
+steps. For a check of your dependencies, answer:
 
-| Question | Answer |
+| Step | Answer |
 | --- | --- |
 | Name | `Dependency check` |
 | Folder | Pick the project's folder, or type its path |
@@ -27,10 +27,18 @@ other. For a check of your dependencies, answer:
 | Agent | `codex` |
 | Mode | Oneshot |
 | Schedule | Weekdays |
-| Time of day | `09:00` |
+| Time | `09:00` |
 
-It's on as soon as you answer the last question. If you close a question before that,
-nothing is added.
+`Enter` goes to the next step, and `Shift+Tab` goes back. You can also click a step to
+change it. In the prompt, `Shift+Enter` starts a new line. With **Add routine** at the
+end the routine is saved, and it's on.
+
+You can click elsewhere or switch tabs meanwhile: the float stays, with your answers.
+`Esc` closes it, and asks first if that would drop them.
+
+To change a routine later, press `e` on the Dashboard's Routines page or run
+**RaptorPack: Edit Routine…**. It's the same float with your answers filled in, and also
+has the model, session, tab and time limit. `Ctrl+S` saves from any step.
 
 To try it now, run **RaptorPack: Run Routine…** and pick it. The answer comes to the
 [CHAT](../../README.md#the-sidecar) of the tab where it ran, and to the Dashboard's
@@ -62,11 +70,17 @@ and weekday.
 ## Missed starts
 
 A start that is 5 minutes late or more is missed, for example after your Mac slept.
-RaptorPack doesn't run it by itself. Once Rex is open, it asks you in one question:
-run all now, skip all, or pick one to run.
+RaptorPack doesn't run it by itself. Once Rex is open, a float lists what was missed. It
+doesn't take the keyboard, so click it first:
+
+| Key | Does |
+| --- | --- |
+| `Enter`, `x` | Runs or skips the selected routine |
+| `R`, `S` | Runs or skips all of them |
+| `Esc` | Closes the float, and runs nothing |
 
 - However many starts a routine missed, it runs once.
-- If you close the question, nothing runs. RaptorPack asks again when another start is
+- After `Esc`, RaptorPack asks again when another start is
   missed, after its daemon restarts, or when you run **RaptorPack: Missed Routines** from
   the palette.
 - In the panels a missed routine says `! missed`. `r` runs it, and `x` skips it.
@@ -164,7 +178,7 @@ raptorpack-hub skill teaches it how.
   are set. It starts, or is switched on, only if you agree.
   In a terminal, `raptorpack routine on` and `run` print the same facts but don't ask,
   so read it with `raptorpack routine show` first.
-- The question masks secrets and cuts a long prompt, and says so when it does. The agent
+- The float masks secrets and cuts a long prompt, and says so when it does. The agent
   gets the real text, which `raptorpack routine show` prints in full, with a code such
   as `\x1b` for each character you can't see.
 - Agents may list, show and add routines, and switch them off. RaptorPack refuses

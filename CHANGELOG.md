@@ -39,10 +39,11 @@ tasks on a schedule.
 - **Routines.** A routine is a saved prompt for a project folder. It starts an agent
   on a schedule or when you run it, and you read the answers in CHAT and on the
   Dashboard's new Routines page. Add one with **RaptorPack: Add Routine…**, `+` in a
-  panel, or `raptorpack routine add`.
+  panel, or `raptorpack routine add`. A float takes you through the steps, and keeps your
+  answers when you click elsewhere.
   [How it works →](docs/raptorpack/routines.md)
-- **One question about missed starts.** If your Mac slept or Rex was closed,
-  RaptorPack asks whether to run the missed routines now or skip them.
+- **One list of missed starts.** If your Mac slept or Rex was closed, a float lists the
+  missed routines, to run now or skip. It doesn't take the keyboard from you.
 - **Agents can add routines** when you ask them to. What they add is off, and
   RaptorPack shows you what it does before its first start. This is in version 1.3.0
   of the raptorpack plugin for Claude Code, and in the skills for the other agents.

@@ -947,23 +947,28 @@ focus don't change.
   Hub run nor a request was cut off while it started, and fails. So was an
   interactive run that has a Hub run but no request.
 
-**Questions.** Only an action can ask in the palette. So for `+`, `e` and `x` in a panel, for
-missed starts and for an agent's new routine, the daemon performs an action of ours with
-`client.action` (`prompt.go`). It uses a connection of its own, so the question goes away with
-the daemon, and it asks one question at a time.
+**Questions.** A click elsewhere closes a question of Rex's palette, and the answers before it
+are lost. So a float asks instead, for the palette actions, for `+`, `e` and `x` in a panel,
+for missed starts and for an agent's new routine. `routine ask` has the daemon open it
+(`routineform.go`), and a second one for the same goes to the one that is open.
 
-- The missed question comes when Rex has its panes back and an app is open. Without an app, or
-  with another question open, the daemon tries again a minute later. A closed question isn't
-  asked again until another start is missed or the daemon restarts. "RaptorPack: Missed
-  Routines" asks it by hand.
+- The float is the block `dev.raptorpack.routine` (`routine_form.lua`, with the steps in
+  `routine_steps.lua`). It gets what it shows from `routine form`, checks each answer with
+  `routine add --check`, and saves with the same commands as a terminal. The answers are in the
+  block's state, which outlives a reload of the configuration and a restart of Rex Server.
+- The missed ones are asked about when Rex has its panes back, in a session that an app has
+  open, and without the focus. Without an app, the daemon tries again a minute later. A closed
+  float comes again only when another start is missed or the daemon restarts. "RaptorPack:
+  Missed Routines" opens it by hand.
 - `r` in a panel runs `routine run --no-wait`, which waits at most 0.7 seconds, as a panel gets
   no keys while a command runs. A start that fails later shows as failed.
 
 **Who may what.** An agent may `list`, `show`, `add` without `--on`, and `off`. The daemon
 looks at the processes above the caller and at the pane it runs in, since `$REX_BLOCK` is only
 what the caller says. A routine that an agent added, that is off and never ran is `new`: a
-panel can't switch it on or run it without the question, which shows its prompt, agent, folder
-and schedule. If it was changed meanwhile, the question comes again.
+panel can't switch it on or run it without the float, which shows its prompt, agent, folder
+and schedule. The float gives back a hash of the routine that it showed (`--seen`), and the
+daemon refuses it when the routine was changed meanwhile.
 
 This guards against mistakes only. A program in Rex can type into any pane, and a plain
 `codex`, whose commands run outside its pane, isn't always recognised.
@@ -999,7 +1004,7 @@ One binary, `raptorpack`:
 | `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents. `toggle` and `stop` take `--sidecar <block>`, see "Stage 4" |
 | `dashboard [--tab\|--float] [--for <block>]`, `dashboard close --block <block>` | Opens or focuses the Dashboard, or closes it, see "Stage 5" |
 | `message --dashboard <block> --agent <block> -- <text>` | Hidden: types the user's message from the Dashboard into an idle agent's pane, see "2.6" |
-| `routine list\|show\|add\|edit\|on\|off\|run\|open\|skip\|delete` | Saved prompts that start by a schedule or by hand, see "Routines" in 2.6. `routine ask` and `routine folders` are hidden, for the plugin |
+| `routine list\|show\|add\|edit\|on\|off\|run\|open\|skip\|delete` | Saved prompts that start by a schedule or by hand, see "Routines" in 2.6. `routine ask` and `routine form` are hidden, for the plugin |
 | `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
 | `pond toggle [--session <id>] [--block <id>]` | Opens or closes the tab's crab pond |
@@ -1030,7 +1035,8 @@ registers the blocks, starts resume and runs `raptorpack daemon --ensure`. Both 
 the binary as "Changing things" says.
 
 - An action may ask with `rex.ui.pick` and `rex.ui.input`, which only work there, and
-  then runs the binary, which does the work and opens any pane. Only "RaptorPack:
+  then runs the binary, which does the work and opens any pane. The routines' actions
+  ask in a float instead, see "Routines" in 2.6. Only "RaptorPack:
   Doctor" opens its float itself, with `doctor --wait` in it, so that it works without
   the daemon.
 - The palette has Toggle Sidecar, Sidecar Auto-Show, Toggle Pond, Agent Dashboard,
