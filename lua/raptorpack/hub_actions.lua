@@ -114,7 +114,7 @@ local function run_agent(ctx, args)
 	if agent == nil and asks then
 		agent = answered(rex.ui.pick({
 			title = "Hub: Run which agent?",
-			items = { "claude", "codex", "agy", "pi", "opencode", "cursor" },
+			items = { "claude", "codex", "agy", "pi", "opencode", "grok" },
 		}))
 		if agent == nil then
 			return nil

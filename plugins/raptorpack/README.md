@@ -75,8 +75,8 @@ Change them in `/config`, under the plugin's options.
 
 | Setting | Values | Default | What it does |
 | --- | --- | --- | --- |
-| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `agy` | The agent that runs external reviews, and the first agent in a council |
-| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
+| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode`, `grok` | `agy` | The agent that runs external reviews, and the first agent in a council |
+| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode`, `grok` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
 | `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is available, and the agent's CLI otherwise. `on` requires Hub. `off` always uses the CLI. Councils run their agents only in Hub, so with `off` Claude answers a council alone |
 
 ## Skills
@@ -211,7 +211,7 @@ the dependencies with codex"), it saves a routine with `raptorpack routine add`.
 The routine is off, and Claude gives you the command that switches it on.
 
 `raptorpack setup` also copies the skill to Codex, agy, Pi, OpenCode and
-Cursor, in the items `skills-<agent>`.
+Grok, in the items `skills-<agent>`.
 
 ### raptorpack-chat
 
@@ -239,7 +239,7 @@ reviewer reads the code itself.
   `use_hub=on` without RaptorPack exits with code 3 too.
 - **Elsewhere, or with `use_hub=off`:** the review runs the agent's CLI in
   print mode: `agy -p`, `codex exec`, `claude -p`, `pi -p`, `opencode run` or
-  `cursor-agent -p --trust --mode ask`.
+  `grok --sandbox read-only -p`.
 
 With Hub, `review-with.sh` waits for the run with
 `raptorpack hub read ID --wait <timeout+10>` instead of polling it, so that Hub
@@ -261,7 +261,7 @@ The skill goes on with Claude's reviews.
 | --- | --- |
 | 0 | Review printed |
 | 1 | Wrong arguments, a `REVIEW_TIMEOUT` that isn't whole seconds above 0, or the prompt file can't be read |
-| 2 | The agent isn't installed, or isn't one of the six (`cursor` must be installed as `cursor-agent`) |
+| 2 | The agent isn't installed, or isn't one of the six |
 | 3 | Hub failed with `use_hub=on`, or `use_hub=on` without RaptorPack |
 | 4 | Timed out |
 | 5 | The agent failed, gave empty output, or gave no `CRITICAL`, `MAJOR`, `MINOR` or `NO ISSUES FOUND` |
@@ -302,12 +302,10 @@ read commands to `permissions.allow` in `~/.claude/settings.json`, for
 example `"Bash(git diff:*)"`, `"Bash(git log:*)"`, `"Bash(git show:*)"` and
 `"Bash(rg:*)"`. `Read`, `Grep` and `Glob` don't need a rule.
 
-**cursor:** a review runs `cursor-agent -p --trust --mode ask`, through Hub
-(`--readonly`) or the command line. `--mode ask` keeps it read-only.
-`--trust` is needed for a headless run and trusts the folder without asking;
-the run is on your own checkout. Cursor's `-p` can leave a
-`worker-server` process running after it ends; that's Cursor's own
-behaviour.
+**grok:** a review runs `grok --sandbox read-only -p`, through Hub
+(`--readonly`) or the command line. The sandbox keeps it from changing your
+files; only temporary folders and `~/.grok` stay writable. If you chose
+`cursor` in an older version, it now runs `grok`.
 
 **pi** and **opencode:** set read-only access the way each agent's own docs
 describe.

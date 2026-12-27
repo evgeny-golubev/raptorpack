@@ -88,7 +88,7 @@ fi
 exit "${FAKE_RC:-0}"
 EOF
 chmod +x "$T/bin/raptorpack" "$T/bin/rex" "$T/bin/agy"
-for a in codex claude pi opencode cursor-agent; do ln -s agy "$T/bin/$a"; done
+for a in codex claude pi opencode grok; do ln -s agy "$T/bin/$a"; done
 
 # Each case gets fresh state; run_case <use_hub> [agent] runs the script.
 reset() {
@@ -150,9 +150,9 @@ check "a long Hub review is printed whole, from its saved answer" \
 reset
 export REX_BLOCK=block:1
 echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
-run_case auto cursor
-check "a Cursor review through Hub is read-only" \
-	'[ $RC -eq 0 ] && out_has "hub finding" && log_has "^hub run .* --readonly cursor -$" raptorpack'
+run_case auto grok
+check "a Grok review through Hub is read-only" \
+	'[ $RC -eq 0 ] && out_has "hub finding" && log_has "^hub run .* --readonly grok -$" raptorpack'
 
 reset
 echo 'MINOR a.go:1 — cli finding — fix' >"$T/state/agy-out"
@@ -370,10 +370,12 @@ for case in 'codex:^exec Review the diff' 'claude:^-p Review the diff' 'pi:^-p R
 done
 
 reset
-echo 'MINOR c.go:4 — cursor finding — fix' >"$T/state/agy-out"
+echo 'MINOR c.go:4 — grok finding — fix' >"$T/state/agy-out"
+run_case off grok
+check "grok runs grok read-only in print mode and prints its review" \
+	'[ $RC -eq 0 ] && out_has "grok finding" && log_has "^--sandbox read-only -p Review the diff" grok'
 run_case off cursor
-check "cursor runs cursor-agent read-only in print mode and prints its review" \
-	'[ $RC -eq 0 ] && out_has "cursor finding" && log_has "^-p --trust --mode ask Review the diff" cursor-agent'
+check "cursor, from older settings, runs grok" '[ $RC -eq 0 ] && out_has "grok finding"'
 reset
 BINDIR=$T/nobin
 run_case off codex
@@ -381,8 +383,8 @@ check "missing agent exits 2" '[ $RC -eq 2 ] && err_has "codex is not installed"
 
 reset
 BINDIR=$T/nobin
-run_case off cursor
-check "missing cursor names cursor-agent" '[ $RC -eq 2 ] && err_has "cursor-agent is not installed"'
+run_case off grok
+check "a missing grok is named" '[ $RC -eq 2 ] && err_has "grok is not installed"'
 
 reset
 run_case off gemini

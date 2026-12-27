@@ -22,7 +22,7 @@ Rules for the whole council:
 - First agent: `${user_config.reviewer}`. An unfilled placeholder (it starts with a dollar sign) means `agy`.
 - Second agent: `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the first.
 
-Keep only names from `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor`; tell the user about any other value and leave it out.
+Take `cursor`, from older settings, as `grok`. Keep only names from `agy`, `codex`, `claude`, `pi`, `opencode`, `grok`; tell the user about any other value and leave it out.
 
 There are no external agents, so go to step 6, when:
 

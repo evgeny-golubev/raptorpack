@@ -147,7 +147,7 @@ local listed = {
 			status = "running",
 			layer_state = "normal",
 		},
-		{ id = "cursor-5", agent = "cursor", mode = "oneshot", status = "done" }, -- the daemon couldn't ask Rex
+		{ id = "grok-5", agent = "grok", mode = "oneshot", status = "done" }, -- the daemon couldn't ask Rex
 	},
 }
 
@@ -340,7 +340,7 @@ local function hub_run(run)
 		return "Check it"
 	end
 	hub(run, palette, {}, says(partner), "run --json --mode interactive " .. ids .. " -- agy Check it")
-	equal(table.concat(picked.items, " "), "claude codex agy pi opencode cursor", "the agents to pick from")
+	equal(table.concat(picked.items, " "), "claude codex agy pi opencode grok", "the agents to pick from")
 	equal(asked.title, "Hub: Task for agy", "the question for the task")
 	hub(
 		run,

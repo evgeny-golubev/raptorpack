@@ -10,7 +10,7 @@ M.kinds = {
 	pi = { accent = "#E06C9F", agent = "#EE9BC0", clock = "#F472B6" },
 	opencode = { accent = "#C9D1D9", agent = "#E4E8EC", clock = "#94A3B8" },
 	agy = { accent = "#4285F4", agent = "#8AB4F8", clock = "#4285F4" },
-	cursor = { accent = "#2DD4BF", agent = "#99F6E4", clock = "#14B8A6" },
+	grok = { accent = "#2DD4BF", agent = "#99F6E4", clock = "#14B8A6" },
 }
 
 --- The colours of agent kind `kind`, Claude's for an unknown one.

@@ -4,7 +4,7 @@ local f = require("extensions.raptorpack.format")
 
 local M = {}
 
-local agents = { "claude", "codex", "agy", "pi", "opencode", "cursor" }
+local agents = { "claude", "codex", "agy", "pi", "opencode", "grok" }
 local modes = {
 	{ id = "oneshot", title = "Oneshot", about = "does the task and ends" },
 	{ id = "interactive", title = "Interactive", about = "asks an agent that stays open" },

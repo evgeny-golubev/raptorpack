@@ -31,7 +31,7 @@ use_state "$HOME/.local/state/raptorpack"
 REX=$HOME/.config/rex
 INIT=$REX/init.lua
 # What setup writes to, in the HOME.
-FOLDERS=".config .local .claude .codex .gemini .pi .cursor"
+FOLDERS=".config .local .claude .codex .gemini .pi .grok"
 rm "$HOME/.config/rex/extensions" "$INIT" || exit 1
 
 # A login shell finds the link that setup makes.
@@ -192,7 +192,7 @@ EOF
 	sed 1d "$N/bin/claude"
 } >"$N/bin/claude.new" && mv "$N/bin/claude.new" "$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
 # Setup only asks the others for their version.
-for agent in agy pi opencode cursor-agent; do
+for agent in agy pi opencode grok; do
 	printf '#!/bin/sh\n[ "$*" = --version ] && echo "1.0.0 (stub)"\n' >"$N/bin/$agent" && chmod +x "$N/bin/$agent" || exit 1
 done
 
@@ -558,7 +558,7 @@ linked_home() {
 		return 1
 	}
 	rm -rf "$REX" "$HOME/.config/raptorpack" "$HOME/.local/bin" "$RP_STATE" "$HOME/.claude/plugins" "$HOME/.claude/settings.json"* \
-		"$HOME/.codex" "$HOME/.gemini" "$HOME/.pi" "$HOME/.cursor" "$HOME/claude.log"
+		"$HOME/.codex" "$HOME/.gemini" "$HOME/.pi" "$HOME/.grok" "$HOME/claude.log"
 	mkdir -p "$REX" && users_home && mkdir -p "$HOME/.local/bin" "$HOME/.config/raptorpack" "$HOME/.pi/agent/extensions" "$REX/state/rex-flow/chat" || return 1
 	ln -s "$CLONE" "$REX/extensions"
 	ln -s "$CLONE/bin/raptorpack" "$HOME/.local/bin/raptorpack"
@@ -663,7 +663,7 @@ put("$home/.gemini/antigravity-cli/settings.json", $lines->encode({ mine => $tru
 
 # Whole files.
 my %files = ("$home/.pi/agent/extensions/raptorpack.ts" => [ 'hooks-pi', "// Installed by RaptorPack: gives Pi the texts that wait for it.\n" ]);
-for my $agent ([ 'codex', '.codex' ], [ 'agy', '.gemini/config' ], [ 'cursor', '.cursor' ]) {
+for my $agent ([ 'codex', '.codex' ], [ 'agy', '.gemini/config' ], [ 'grok', '.grok' ]) {
 	for my $skill ('raptorpack-chat', 'raptorpack-hub') {
 		my $folder = "$home/$agent->[1]/skills/$skill";
 		$files{"$folder/SKILL.md"} = [ "skills-$agent->[0]", "---\nname: $skill\n---\n" ];

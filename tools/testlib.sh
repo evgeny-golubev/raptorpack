@@ -81,7 +81,7 @@ export PATH="$N/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # files), and this .zprofile, run after /etc/zprofile, puts both back.
 export SHELL=/bin/zsh
 printf 'export HOME=%s PATH=%s\n' "'$HOME'" "'$PATH'" >"$HOME/.zprofile"
-AGENTS="claude codex pi opencode agy cursor-agent agent gemini"
+AGENTS="claude codex pi opencode agy grok agent gemini"
 for agent in $AGENTS; do
 	where=$(command -v "$agent") || continue
 	case $where in

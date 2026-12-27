@@ -1,8 +1,9 @@
 #!/bin/sh
 # Runs one external review and prints the agent's findings:
 #   review-with.sh <agent> <use_hub> <prompt-file>
-# agent: agy|codex|claude|pi|opencode|cursor; use_hub: auto|on|off. An argument
-# still reading ${user_config.…} (option never set) means agy or auto.
+# agent: agy|codex|claude|pi|opencode|grok; use_hub: auto|on|off. An argument
+# still reading ${user_config.…} (option never set) means agy or auto, and
+# cursor, from the settings of an older version, means grok.
 # Exit: 0 review printed, 1 usage, 2 agent missing or unknown, 3 Hub failed
 # (use_hub=on), 4 timeout, 5 agent failed, or empty or invalid output.
 # Reason on stderr. REVIEW_TIMEOUT covers the Hub run and the CLI run each,
@@ -14,7 +15,7 @@ set -u
 AGENT=${1:-}
 USE_HUB=${2:-}
 PROMPT_FILE=${3:-}
-case $AGENT in '${user_config.'*) AGENT=agy ;; esac
+case $AGENT in '${user_config.'*) AGENT=agy ;; cursor) AGENT=grok ;; esac
 case $USE_HUB in '${user_config.'*) USE_HUB=auto ;; esac
 TIMEOUT=${REVIEW_TIMEOUT:-900}
 JQ=/usr/bin/jq
@@ -92,7 +93,7 @@ trap 'hub_stop; cleanup; trap - EXIT; exit 130' INT TERM HUP
 [ $# -eq 3 ] || fail "usage: review-with.sh <agent> <use_hub> <prompt-file>" 1
 [ -r "$PROMPT_FILE" ] || fail "cannot read prompt file $PROMPT_FILE" 1
 case $USE_HUB in auto | on | off) ;; *) fail "use_hub must be auto, on or off, got '$USE_HUB'" 1 ;; esac
-case $AGENT in agy | codex | claude | pi | opencode | cursor) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
+case $AGENT in agy | codex | claude | pi | opencode | grok) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
 case $TIMEOUT in '' | *[!0-9]* | 0*) fail "REVIEW_TIMEOUT must be whole seconds, got '$TIMEOUT'" 1 ;; esac
 
 valid_review() {
@@ -111,9 +112,7 @@ print_review() {
 }
 
 run_cli() {
-	bin=$AGENT
-	[ "$AGENT" = cursor ] && bin=cursor-agent
-	command -v "$bin" >/dev/null 2>&1 || fail "$bin is not installed" 2
+	command -v "$AGENT" >/dev/null 2>&1 || fail "$AGENT is not installed" 2
 	prompt=$(cat "$PROMPT_FILE")
 	case $AGENT in
 	agy) set -- agy -p "$prompt" ;;
@@ -121,7 +120,7 @@ run_cli() {
 	claude) set -- claude -p "$prompt" ;;
 	pi) set -- pi -p "$prompt" ;;
 	opencode) set -- opencode run "$prompt" ;;
-	cursor) set -- cursor-agent -p --trust --mode ask "$prompt" ;;
+	grok) set -- grok --sandbox read-only -p "$prompt" ;;
 	esac
 	"$@" </dev/null >"$WORK/out" 2>"$WORK/err" &
 	CLI_PID=$!
@@ -155,9 +154,9 @@ run_hub() {
 		REASON="jq is not installed"
 		return
 	fi
-	# Only Cursor needs --readonly; other agents' oneshots are read-only already.
+	# Only Grok needs --readonly; other agents' oneshots are read-only already.
 	set --
-	[ "$AGENT" = cursor ] && set -- --readonly
+	[ "$AGENT" = grok ] && set -- --readonly
 	# Started without --wait, so that an interrupt can stop it by its ID.
 	HUB_STARTING=1
 	raptorpack hub run --json --cwd "$PWD" --timeout "$TIMEOUT" "$@" "$AGENT" - \
