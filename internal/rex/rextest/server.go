@@ -615,10 +615,13 @@ func (s *Server) bootstrap(c *conn, p request) (any, *rex.Error) {
 }
 
 func (s *Server) clientList(p request) object {
-	clients := []object{}
+	clients, sessions := []object{}, []string{}
+	for _, v := range s.sessions {
+		sessions = append(sessions, v.SessionID)
+	}
 	for _, id := range s.apps {
 		if p.SessionID == "" && (len(p.Kinds) == 0 || slices.Contains(p.Kinds, "app")) {
-			clients = append(clients, object{"client_id": id, "info": object{"kind": "app", "name": "Rex.app"}})
+			clients = append(clients, object{"client_id": id, "info": object{"kind": "app", "name": "Rex.app"}, "session_ids": sessions})
 		}
 	}
 	for _, c := range s.conns {
@@ -868,7 +871,7 @@ func (s *Server) AddFloat(tab string) string {
 	return pane
 }
 
-// AddApp adds a Rex.app to client.list that agrees to every client.perform.
+// AddApp adds a Rex.app to client.list that has every session open and agrees to every client.perform.
 func (s *Server) AddApp() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
