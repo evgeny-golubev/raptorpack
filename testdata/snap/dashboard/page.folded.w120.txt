@@ -1,4 +1,5 @@
  Agents  Routines                                                                                    All sessions · a  ⚙
+
 ◷ 09:30  All sessions                                               2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
 ╶ ▸ TABS ─────────────────────────── 3 ╴ ╭ ▸ claude-1 · Fix the login ──────────────────────────── ● needs you ?1 · 1m ╮
@@ -20,7 +21,6 @@
                                          ╶ ▸ CHAT ─────────────────────────────────────────────────────────────────────╴
 
                                          ╶ ▸ LAST ACTIVITY (1 HOUR) ─────────────────────────────── 2 running · 5 runs ╴
-
 
 
 

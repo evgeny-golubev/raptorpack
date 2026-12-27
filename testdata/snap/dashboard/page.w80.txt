@@ -1,5 +1,6 @@
  Agents  Routines                                            All sessions · a  ⚙
-◷ 09:30  All sessions                                                 1–41 of 46
+
+◷ 09:30  All sessions                                                 1–40 of 46
 
 ╭ TABS ───────────────────────────────────────────────────────────────────── 3 ╮
 │ work                                                                         │
@@ -41,5 +42,4 @@
 │   ↳ claude-2  Yes, only the login fix is missing                       09:16 │
 │ ● you → claude-1  When will the login fix land?                        09:25 │
 │   ↳ claude-1                                                   pending 09:25 │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ↑↓ tab · Enter go · [ ] box · ←→ agent · z fold · Tab page · q close · a scope

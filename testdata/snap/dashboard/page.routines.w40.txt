@@ -1,4 +1,5 @@
  Agents  Routines    All sessions · a  ⚙
+
 ◷ 09:30  All sessions
 
 ╭ ROUTINES ───────────────── 8 · + add ╮
@@ -30,7 +31,6 @@
 │ Mon 21 Dec 06:00  ✕ failed  1m       │
 │   codex: can't sign in to https://•… │
 ╰──────────────────────────────────────╯
-
 
 
 

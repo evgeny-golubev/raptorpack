@@ -323,8 +323,8 @@ end
 --- `data` is nil before the first snapshot. Too few rows show the page's start.
 function M.rows(data, st, cache, cols, height, notices)
 	cols, height = math.max(1, cols), math.max(1, height)
-	-- Without the bar, the header, the empty row and the footer.
-	cache.page = math.max(1, height - 4 - #notices)
+	-- Without the bar, the header, an empty row under each and the footer.
+	cache.page = math.max(1, height - 5 - #notices)
 	local rows, tabs, selected, tab = {}, {}, nil, nil
 	cache.boxes, cache.posts = {}, nil
 	local lines, kept
@@ -352,7 +352,7 @@ function M.rows(data, st, cache, cols, height, notices)
 	local bar
 	bar, cache.bar = tabs_bar.bar(M.pages, tabs_bar.index(M.pages, st.page), cols, { scope, { "  " }, view.gear_span })
 	local at = st.all and "All sessions" or rows[1] and rows[1].session or "This session"
-	local out = f.concat({ bar, view.header(at, rows, cols, position) }, notices, { {} })
+	local out = f.concat({ bar, {}, view.header(at, rows, cols, position) }, notices, { {} })
 	for i = cache.scroll + 1, cache.scroll + cache.page do
 		out[#out + 1] = lines[i] or {}
 	end

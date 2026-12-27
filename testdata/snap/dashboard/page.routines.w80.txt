@@ -1,4 +1,5 @@
  Agents  Routines                                            All sessions · a  ⚙
+
 ◷ 09:30  All sessions       2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
 ╭ ROUTINES ───────────────────────────────────────────────────────── 8 · + add ╮
@@ -31,7 +32,6 @@
 │ yesterday 07:00   ✓ done    5m   Nothing risky. 3 commits, all with tests.   │
 │ Mon 21 Dec 07:00  ✕ failed  10m  it reached its time limit                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 

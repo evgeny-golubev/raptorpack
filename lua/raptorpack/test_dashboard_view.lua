@@ -193,7 +193,7 @@ function tests.narrow_is_one_column()
 	equal(has(beside, "╭ TABS"), has(beside, "╭ ▸ claude-1"), "side by side at 89")
 	local out = page(data, state(), 88, 60)
 	local card = has(out, "╭ ▸ claude-1")
-	equal(has(out, "╭ TABS"), 4, "TABS at 88")
+	equal(has(out, "╭ TABS"), 5, "TABS at 88")
 	equal(card > has(out, "▸ ● api"), true, "the cards under it")
 	equal(f.width(out[card]), 88, "a card as wide as the page")
 	equal(has(out, "╭ CHAT") > card, true, "CHAT under the cards")
@@ -225,28 +225,29 @@ function tests.header_and_scope()
 	local out = page(data, state(), 120, 40)
 	has({ out[1] }, " Agents ")
 	has({ out[1] }, "All sessions · a")
-	has({ out[2] }, "◷ 09:30  All sessions ")
-	has({ out[2] }, "2 needs you · 1 failed · 1 working · 1 done · 2 idle")
-	equal(#out[3], 0, "an empty row")
+	equal(#out[2], 0, "an empty row under the tabs")
+	has({ out[3] }, "◷ 09:30  All sessions ")
+	has({ out[3] }, "2 needs you · 1 failed · 1 working · 1 done · 2 idle")
+	equal(#out[4], 0, "an empty row")
 	local st = state({ all = false })
 	out = page(data, st, 120, 40)
 	has({ out[1] }, "This session · a")
-	has({ out[2] }, "◷ 09:30  home ")
-	has({ out[2] }, "1 needs you · 1 idle")
+	has({ out[3] }, "◷ 09:30  home ")
+	has({ out[3] }, "1 needs you · 1 idle")
 	equal(st.selected, "block:6", "the tab asked for isn't shown: the newest")
 	out = page(data, state({ all = false, own_session = "none" }), 120, 40)
-	has({ out[2] }, "This session")
+	has({ out[3] }, "This session")
 	has(out, "Press a for all sessions.")
 end
 
 function tests.notices_under_the_header()
 	local out = page(data, state(), 80, 24, nil, { { { "a banner" } }, { { "! a toast" } } })
 	equal(#out, 24, "the height")
-	has({ out[2] }, "◷ 09:30")
-	has({ out[3] }, "a banner")
-	has({ out[4] }, "! a toast")
-	equal(#out[5], 0, "then the empty row")
-	has({ out[6] }, "TABS")
+	has({ out[3] }, "◷ 09:30")
+	has({ out[4] }, "a banner")
+	has({ out[5] }, "! a toast")
+	equal(#out[6], 0, "then the empty row")
+	has({ out[7] }, "TABS")
 end
 
 function tests.before_the_first_snapshot()
@@ -339,7 +340,7 @@ end
 
 function tests.footer_names_the_keys_that_work()
 	local function footer(st, cols, d, cache)
-		local out = page(d or data, st, cols, 45, cache)
+		local out = page(d or data, st, cols, 46, cache)
 		return text(out[#out])
 	end
 	local tabs_keys = "↑↓ tab · Enter go · [ ] box · ←→ agent"
@@ -425,7 +426,7 @@ function tests.settings_are_the_sidecars()
 		local side = modules.settings_page.rows({ row = 3 }, data.settings, cols)
 		local dash = page(data, state(), cols, 60, { settings = { row = 3 } })
 		for i = 2, #side do
-			equal(rex.json.encode(dash[i + 2]), rex.json.encode(side[i]), "row " .. i .. " at " .. cols)
+			equal(rex.json.encode(dash[i + 3]), rex.json.encode(side[i]), "row " .. i .. " at " .. cols)
 		end
 	end
 	has(page(nil, state(), 80, 20, { settings = { row = 1 } }), "Settings show once the daemon answers")
@@ -488,23 +489,23 @@ end
 
 function tests.scroll_follows_the_selection()
 	local st, cache = state({ selected = "block:3", want = false }), {}
-	local out = page(data, st, 80, 16, cache)
+	local out = page(data, st, 80, 17, cache)
 	equal(cache.page, 12, "a page")
 	has(out, "╭ ▸ claude-2 · Release notes")
-	has({ out[2] }, " of ")
+	has({ out[3] }, " of ")
 	local kept = cache.scroll
 
 	cache.scroll, cache.away = 0, true
-	out = page(data, st, 80, 16, cache)
+	out = page(data, st, 80, 17, cache)
 	equal(cache.scroll, 0, "scrolled away")
 	lacks(out, "claude-2 · Release notes")
 	cache.away = false
-	page(data, st, 80, 16, cache)
+	page(data, st, 80, 17, cache)
 	equal(cache.scroll, kept, "back at the selection")
 
 	for box, title in pairs({ tabs = "╭ TABS", chat = "╭ CHAT", activity = "╭ LAST ACTIVITY" }) do
 		cache.reveal = box
-		out = page(data, st, 80, 16, cache)
+		out = page(data, st, 80, 17, cache)
 		has(out, title)
 		if box ~= "tabs" then
 			has({ out[#out - 1] }, "╰")
@@ -512,7 +513,7 @@ function tests.scroll_follows_the_selection()
 	end
 	lacks(page(data, state(), 120, 60), " of ")
 	cache.scroll, cache.away = 1000, true
-	has(page(data, st, 80, 16, cache), "╰")
+	has(page(data, st, 80, 17, cache), "╰")
 	equal(cache.scroll < 1000, true, "not past the end")
 end
 
