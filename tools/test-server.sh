@@ -9,7 +9,7 @@
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
-# while that exists, prints $N/tasks.json for `tasks` verbs and $N/form.json for `routine form`, runs $N/hub.sh
+# while that exists, prints $N/tasks.json for `tasks` verbs, $N/prompts.json for `prompts` ones and $N/form.json for `routine form`, runs $N/hub.sh
 # for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
 # it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
@@ -17,6 +17,7 @@ cat >"$N/bin/raptorpack" <<EOF
 echo "\$*" >>"$N/cli.log"
 [ ! -e "$N/cli.fail" ] || { cat "$N/cli.fail" >&2; exit 1; }
 [ "\$1" != tasks ] || cat "$N/tasks.json"
+[ "\$1" != prompts ] || cat "$N/prompts.json"
 [ "\$1 \$2" != "routine form" ] || cat "$N/form.json"
 [ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
@@ -737,7 +738,7 @@ smoke_fed_frozen() {
 # Every tab golden has both widths, and each tab with a fed smoke has one.
 smoke_tab_goldens() {
 	dir=$ROOT/testdata/snap/tabs
-	for fixture in changes_changes_repo tasks_today tasks_sign_in; do
+	for fixture in changes_changes_repo tasks_today tasks_sign_in prompts_list; do
 		[ -f "$dir/$fixture.w40.txt" ] && [ -f "$dir/$fixture.w24.txt" ] || {
 			echo "no $dir/$fixture golden at one of 40 and 24 columns" >&2
 			return 1
@@ -837,6 +838,35 @@ smoke_fed_tasks_tab() {
 	wait_capture "$SIDE" "Sign-in needed" || return 1
 	press "$S" "$SIDE" L L || return 1
 	wait_cli_log "tasks login --detach"
+}
+
+# The Prompts tab: a search takes letters of any script, Enter inserts the
+# prompt into the agent's input, and x twice deletes it.
+smoke_fed_prompts_tab() {
+	sed 's/"plugins.prompts","label":"Prompts tab","kind":"bool","value":false/"plugins.prompts","label":"Prompts tab","kind":"bool","value":true/' \
+		"$ROOT/testdata/snap/claude_session.json" >"$N/prompts_session.json" || return 1
+	cp "$ROOT/testdata/prompts/list.json" "$N/prompts.json" || return 1
+	feed_next 1 true "$N/prompts_session.json" || return 1
+	within 100 shows_bar_row Prompts || {
+		echo "no Prompts on the tab bar: $(rx capture -b "$SIDE" | head -1)" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	press "$S" "$SIDE" tab || return 1
+	wait_cli_log "prompts list --json --cached" || return 1
+	tab_matches prompts_list.w40.txt || return 1
+	press "$S" "$SIDE" / / || return 1
+	press "$S" "$SIDE" unidentified О || return 1
+	press "$S" "$SIDE" unidentified б || return 1
+	wait_capture "$SIDE" "^/ Об" || return 1
+	press "$S" "$SIDE" enter || return 1
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "message --insert --sidecar $SIDE --agent block:1 -- Объясни этот код простыми словами." || return 1
+	press "$S" "$SIDE" x x || return 1
+	wait_capture "$SIDE" "x again deletes it" || return 1
+	press "$S" "$SIDE" x x || return 1
+	wait_cli_log "prompts delete --json -- 3" || return 1
+	press "$S" "$SIDE" escape
 }
 
 # With every tab off there is no tab bar, and the gear ends the clock row.
@@ -1139,6 +1169,7 @@ check smoke_fed_frozen
 check smoke_tab_goldens
 check smoke_fed_changes_tab
 check smoke_fed_tasks_tab
+check smoke_fed_prompts_tab
 check smoke_fed_tabs_off
 check smoke_fed_dashboard
 check timing_fed_redraw "$DASH" dashboard

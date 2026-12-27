@@ -680,6 +680,32 @@ fake_everywhere() {
 	done
 }
 
+prompt_gone() {
+	"$RP" prompts list | grep -q "no prompts"
+}
+
+# The Prompts tab with the real program and SQLite: it shows what the CLI adds,
+# + opens the float, and x twice deletes the prompt.
+smoke_e2e_prompts() {
+	[ -n "$CSIDE" ] || {
+		echo "skipped: smoke_e2e_changes did not pass" >&2
+		return 1
+	}
+	"$RP" settings set plugins.prompts on >/dev/null || return 1
+	click_tab Prompts || return 1
+	wait_capture "$CSIDE" "No prompts yet" || return 1
+	"$RP" prompts add "Review" "Look at the diff" || return 1
+	wait_capture "$CSIDE" "Look at the diff" || return 1
+	press "$C" "$CSIDE" x x || return 1
+	wait_capture "$CSIDE" "x again deletes it" || return 1
+	press "$C" "$CSIDE" x x || return 1
+	within 100 prompt_gone || {
+		echo "still there: $("$RP" prompts list)" >&2
+		return 1
+	}
+	"$RP" settings set plugins.prompts off >/dev/null
+}
+
 # The Tasks and Reminders tabs on the fake provider only: they load, then draw
 # its tasks after the background refresh, r shows one added by the CLI, and x
 # completes one in the fake file.
@@ -2801,6 +2827,7 @@ guarded smoke_e2e_select
 guarded smoke_e2e_settings
 guarded smoke_e2e_changes
 guarded smoke_e2e_tasks
+guarded smoke_e2e_prompts
 guarded smoke_e2e_talk_tab
 guarded smoke_e2e_doorbell
 guarded smoke_e2e_talk_verbs
