@@ -1,5 +1,5 @@
 {
-  "lua": "\"Cursor: the copy agents/cursor.lua writes, one AI-SDK message per line\", \"a summary is a compaction, not a prompt\"",
+  "lua": "\"Grok: the copy agents/grok.lua writes, one AI-SDK message per line\", \"a summary is a compaction, not a prompt\"",
   "state": {
     "prompts": [
       {

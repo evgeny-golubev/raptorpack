@@ -70,7 +70,7 @@ func startResume(t *testing.T) (d *resumeTrial, session, tab, a, b string) {
 // fresh is the recorder of a daemon that just started.
 func (d *resumeTrial) fresh() *recorder {
 	adapters := map[agent.Kind]agent.Adapter{
-		agent.Claude: d.claude, agent.Codex: &resumeAgents{program: "codex", flag: "resume"}, agent.Cursor: &resumeAgents{},
+		agent.Claude: d.claude, agent.Codex: &resumeAgents{program: "codex", flag: "resume"}, agent.Grok: &resumeAgents{},
 	}
 	r := newRecorder(d.side.model, d.side.settings, adapters, d.side.p.State, make(chan struct{}, 1))
 	r.now = func() time.Time { return d.clock }
@@ -163,7 +163,7 @@ func TestResumeRecordsAgents(t *testing.T) {
 	d.runs(b, program(8, "codex", "/lib"))
 	d.runs(c, program(9, "agent", "/lib"))
 	d.after(0)
-	want := map[string]string{a: "agent /src/app claude --resume id-7", b: "agent /lib codex", c: "agent /lib cursor-agent"}
+	want := map[string]string{a: "agent /src/app claude --resume id-7", b: "agent /lib codex", c: "agent /lib grok"}
 	d.wants("agents", want)
 	_, rec := d.file(resume.File)
 	entry := resume.Pane{

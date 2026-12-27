@@ -194,19 +194,19 @@ func TestBetweenPasteAndEnter(t *testing.T) {
 }
 
 func TestSettlesBeforeALine(t *testing.T) {
-	d := newTrial(t, agent.Cursor)
+	d := newTrial(t, agent.Grok)
 	d.settle = time.Second
 	p := d.panes[0]
 	d.state(p, rex.PaneBlocked)
 	d.sync()
-	d.ask("cursor-1")
+	d.ask("grok-1")
 	d.looks()
 	d.state(p, rex.PaneIdle)
 	d.sync()
 	d.looks()
 	d.want("idle just now, as while it quits", "")
 	d.later(d.settle)
-	d.want("still idle", "cursor-1 gets 1, cursor-1 gets enter")
+	d.want("still idle", "grok-1 gets 1, grok-1 gets enter")
 }
 
 func TestStopBetweenPasteAndEnter(t *testing.T) {
@@ -271,13 +271,13 @@ func TestCancelledAfterThePaste(t *testing.T) {
 }
 
 func TestOneLineInTenSeconds(t *testing.T) {
-	d := newTrial(t, agent.Codex, agent.Cursor)
+	d := newTrial(t, agent.Codex, agent.Grok)
 	d.ask("codex-1")
 	d.ask("codex-1")
-	d.ask("cursor-1")
+	d.ask("grok-1")
 	d.looks()
 	d.looks()
-	if got := d.typed(); strings.Count(got, "codex-1 gets 1") != 1 || strings.Count(got, "cursor-1 gets 3") != 1 || strings.Count(got, "enter") != 2 {
+	if got := d.typed(); strings.Count(got, "codex-1 gets 1") != 1 || strings.Count(got, "grok-1 gets 3") != 1 || strings.Count(got, "enter") != 2 {
 		t.Errorf("one line in each pane: %q", got)
 	}
 	before := d.typed()
@@ -355,13 +355,13 @@ func TestFullDisk(t *testing.T) {
 
 // As while a text of `hub send` waits for its Enter.
 func TestPaneWhereSomeoneTypes(t *testing.T) {
-	d := newTrial(t, agent.Codex, agent.Cursor)
+	d := newTrial(t, agent.Codex, agent.Grok)
 	d.ask("codex-1")
-	d.ask("cursor-1")
+	d.ask("grok-1")
 	block := d.panes[0].block
 	d.Typing.Store(block, true)
 	d.looks()
-	before := "cursor-1 gets 2, cursor-1 gets enter"
+	before := "grok-1 gets 2, grok-1 gets enter"
 	d.want("only the other pane", before)
 
 	d.Typing.Delete(block)

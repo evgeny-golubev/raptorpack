@@ -207,7 +207,7 @@ func (r *Routine) checkNew(now time.Time) error {
 func (r *Routine) check() error {
 	r.Name = strings.TrimSpace(r.Name)
 	r.Session, r.Tab = strings.TrimSpace(ui.Clean(r.Session)), strings.TrimSpace(ui.Clean(r.Tab))
-	r.Agent = agent.Kind(strings.ToLower(string(r.Agent)))
+	r.Agent = agent.ParseKind(string(r.Agent))
 	r.Mode = cmp.Or(r.Mode, hub.Oneshot)
 	switch {
 	case r.Name == "":

@@ -16,7 +16,7 @@ import (
 
 var cleared = []string{
 	"REX_", "XDG_",
-	"CLAUDE", "CODEX_", "PI_", "OPENCODE", "CURSOR_", "GEMINI_", "ANTIGRAVITY_", "AI_AGENT",
+	"CLAUDE", "CODEX_", "PI_", "OPENCODE", "GROK_", "GEMINI_", "ANTIGRAVITY_", "AI_AGENT",
 	"OSC7577_TOKEN",
 	"GIT_", // a git hook sets some, which lead to the repository of this code
 }

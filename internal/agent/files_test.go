@@ -225,7 +225,7 @@ func TestCache(t *testing.T) {
 
 func TestCopies(t *testing.T) {
 	h := testHost(t, nil)
-	c := copies{folder: h.paths.Transcripts("cursor")}
+	c := copies{folder: h.paths.Transcripts("grok")}
 	theirs := []string{"notes.txt", "my notes.jsonl", ".hidden.jsonl", "a.b.jsonl", ".x.jsonl.y.tmp", "old.json"}
 	putOld := func(names ...string) {
 		t.Helper()

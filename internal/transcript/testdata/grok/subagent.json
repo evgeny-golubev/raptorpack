@@ -1,5 +1,5 @@
 {
-  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"a subagent's times and steps\"",
+  "lua": "\"Grok's times: a prompt's <timestamp> starts the turn\", \"a subagent's times and steps\"",
   "agent": {
     "start": 1796589180,
     "last": 1796589220,

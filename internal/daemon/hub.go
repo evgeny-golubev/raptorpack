@@ -49,7 +49,7 @@ type hubs struct {
 	home   string
 	shell  string // the user's login shell
 	every  time.Duration
-	pause  time.Duration // before Enter, which Cursor drops right after a paste
+	pause  time.Duration // before Enter, which some agents drop right after a paste
 	newTab time.Duration // until the conversation knows a tab that was just opened
 	woken  chan struct{}
 
@@ -167,7 +167,7 @@ func (h *hubs) remember() error {
 			}
 			argv := h.adapters[run.Agent].ResumeArgv(found)
 			if len(argv) == 0 {
-				continue // a session not known for now, as Cursor's while another pane may have its chat, keeps the saved one
+				continue // a session not known for now keeps the saved one
 			}
 			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, argv)))
 		}
@@ -506,7 +506,7 @@ func (h *hubs) perform(action string, args map[string]any, all bool) error {
 // hubCommand is what p asks to run, once it can be run.
 func hubCommand(p wire.HubStart) (hub.Command, error) {
 	command := hub.Command{
-		Agent: agent.Kind(strings.ToLower(p.Agent)), Mode: cmp.Or(hub.Mode(p.Mode), hub.Oneshot),
+		Agent: agent.ParseKind(p.Agent), Mode: cmp.Or(hub.Mode(p.Mode), hub.Oneshot),
 		Task: p.Task, Model: p.Model, Args: p.Args, ReadOnly: p.ReadOnly,
 	}
 	_, _, err := command.Argv()

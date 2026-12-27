@@ -1,5 +1,5 @@
 {
-  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"the answer ends the turn\"",
+  "lua": "\"Grok's times: a prompt's <timestamp> starts the turn\", \"the answer ends the turn\"",
   "state": {
     "at": "2026-12-06T20:34:30Z",
     "prompts": [

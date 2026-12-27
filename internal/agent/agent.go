@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -12,13 +13,23 @@ import (
 
 type Kind string
 
+// ParseKind takes the name of an agent as the user or saved data has it. Grok's
+// program took over from Cursor's in 2.8.
+func ParseKind(name string) Kind {
+	name = strings.ToLower(name)
+	if name == "cursor" {
+		return Grok
+	}
+	return Kind(name)
+}
+
 const (
 	Claude   Kind = "claude"
 	Codex    Kind = "codex"
 	Agy      Kind = "agy"
 	Pi       Kind = "pi"
 	OpenCode Kind = "opencode"
-	Cursor   Kind = "cursor"
+	Grok     Kind = "grok"
 )
 
 func (k Kind) Name() string {
@@ -33,8 +44,8 @@ func (k Kind) Name() string {
 		return "Pi"
 	case OpenCode:
 		return "OpenCode"
-	case Cursor:
-		return "Cursor"
+	case Grok:
+		return "Grok"
 	}
 	return string(k)
 }

@@ -28,6 +28,7 @@ var routes = map[agentWhen]route{
 	{agent.Claude, busy}: byHook,
 	{agent.Claude, idle}: byHook,
 	{agent.Agy, busy}:    byHook, // an idle agy runs no hook
+	{agent.Grok, busy}:   byHook, // nor does an idle Grok
 	{agent.Pi, busy}:     byHook,
 	{agent.Pi, idle}:     byHook,
 	{agent.Codex, idle}:  byQueue,

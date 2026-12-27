@@ -87,8 +87,8 @@ func kindOf(p rex.Proc) Kind {
 		return Pi
 	case "opencode", ".opencode":
 		return OpenCode
-	case "cursor-agent", "agent":
-		return Cursor
+	case "grok", "agent":
+		return Grok
 	}
 	return ""
 }

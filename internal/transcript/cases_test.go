@@ -15,7 +15,7 @@ import (
 
 // TestCases runs the cases of every agent whose parser exists.
 func TestCases(t *testing.T) {
-	agents := set("claude codex agy pi opencode cursor")
+	agents := set("claude codex agy pi opencode grok")
 	folders, err := os.ReadDir("testdata")
 	if err != nil {
 		t.Fatal(err)

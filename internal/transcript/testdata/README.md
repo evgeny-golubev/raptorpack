@@ -1,6 +1,6 @@
 # Transcript cases
 
-One folder per agent: `claude`, `codex`, `agy`, `pi`, `opencode`, `cursor`.
+One folder per agent: `claude`, `codex`, `agy`, `pi`, `opencode`, `grok`.
 Each case is two files with the same name:
 
 - `<case>.jsonl`: the transcript, one record per line

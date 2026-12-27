@@ -27,7 +27,7 @@ type Command struct {
 	Task  string // for an agent that joins the conversation, its FirstPrompt
 	Model string
 	Args  string // more options, split on spaces
-	// ReadOnly keeps a Cursor oneshot from editing. The other agents' oneshots
+	// ReadOnly keeps a Grok oneshot from editing. The other agents' oneshots
 	// follow their own settings.
 	ReadOnly bool
 }
@@ -47,13 +47,13 @@ func ResumeArgv(kind agent.Kind, args string, argv []string) []string {
 // Argv is the agent's command line. With stream its output is Claude's events,
 // since `claude -p` prints nothing else until it ends.
 func (c Command) Argv() (argv []string, stream bool, err error) {
-	kind := agent.Kind(strings.ToLower(string(c.Agent)))
+	kind := agent.ParseKind(string(c.Agent))
 	mode := cmp.Or(c.Mode, Oneshot)
 	switch kind {
-	case agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Cursor:
+	case agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Grok:
 	default:
 		return nil, false, fmt.Errorf("unsupported agent: %s (expected %s, %s, %s, %s, %s or %s)", kind,
-			agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Cursor)
+			agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Grok)
 	}
 	if mode != Oneshot && mode != Interactive && mode != Partner {
 		return nil, false, fmt.Errorf("unsupported mode: %s (expected %s, %s or %s)", mode, Oneshot, Interactive, Partner)
@@ -109,13 +109,12 @@ func (c Command) Argv() (argv []string, stream bool, err error) {
 		} else {
 			beforeTask = []string{"--prompt"}
 		}
-	case agent.Cursor:
-		argv = []string{"cursor-agent"}
+	case agent.Grok:
 		if oneshot {
-			argv = append(argv, "-p", "--trust")
 			if c.ReadOnly {
-				argv = append(argv, "--mode", "ask")
+				argv = append(argv, "--sandbox", "read-only")
 			}
+			beforeTask = []string{"-p"}
 		}
 	}
 
@@ -131,8 +130,7 @@ func (c Command) Argv() (argv []string, stream bool, err error) {
 }
 
 // plainPrompt keeps a task that starts with "-" from being read as an option, by Pi one
-// with "@" as a file, and one word such as "status" as a subcommand: Cursor looks for one
-// even after "--".
+// with "@" as a file, and one word such as "status" as a subcommand of Grok.
 func plainPrompt(task string) string {
 	if strings.HasPrefix(task, "-") || strings.HasPrefix(task, "@") || commandLike.MatchString(task) {
 		return " " + task

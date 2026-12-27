@@ -1,5 +1,5 @@
 {
-  "lua": "none: the tools of parsers/cursor.lua that its test leaves out",
+  "lua": "none: the tools of parsers/grok.lua that its test leaves out",
   "state": {
     "prompts": [
       {

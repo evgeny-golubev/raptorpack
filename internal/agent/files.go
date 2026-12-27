@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
@@ -236,4 +237,20 @@ func appendFile(path string, data []byte) error {
 	}
 	_, err = f.Write(data)
 	return errors.Join(err, f.Close())
+}
+
+const lsofTimeout = 5 * time.Second
+
+// openFiles has a line "n<path>" for each file a process has open.
+func openFiles(ctx context.Context, pid int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, lsofTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-p", strconv.Itoa(pid), "-n", "-P", "-Fn")
+	// lsof has a child of its own, which could keep the output open.
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("lsof: %w", err)
+	}
+	return string(out), nil
 }

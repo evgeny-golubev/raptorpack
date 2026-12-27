@@ -100,7 +100,7 @@ var doctorAgents = []struct {
 	{agent.Agy, "agy"},
 	{agent.Pi, "pi"},
 	{agent.OpenCode, "opencode"},
-	{agent.Cursor, "cursor-agent"},
+	{agent.Grok, "grok"},
 }
 
 // Doctor checks the installation of this version. It changes nothing and

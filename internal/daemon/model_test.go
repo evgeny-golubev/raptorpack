@@ -346,12 +346,12 @@ func TestLauncherBecomesTheAgent(t *testing.T) {
 			changed("bash", 7)
 			n := looks(func(n int) {
 				if n == became {
-					fake.argv0 = "/x/cursor-agent"
+					fake.argv0 = "/x/grok"
 				}
 			})
 			// The start of the first shell, of the second one if a look comes before
 			// the agent, and of the agent.
-			want, found, wantLookups := became, agent.Cursor, 3
+			want, found, wantLookups := became, agent.Grok, 3
 			switch became {
 			case 0:
 				want, found, wantLookups = agentLooks, "", 2

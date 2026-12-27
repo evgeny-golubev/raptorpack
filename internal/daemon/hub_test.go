@@ -328,11 +328,11 @@ func TestHubStart(t *testing.T) {
 		{wire.HubStart{Agent: "codex", Mode: "partner"}, "partner", "0", "Hub: codex", "codex-2", "'codex' '--no-daemon' '--' 'HOWTO'"},
 		{wire.HubStart{Agent: "claude", Task: "fix it"}, "oneshot", "600", "Hub: claude · fix it", "",
 			"'claude' '--output-format' 'stream-json' '--verbose' '-p' 'fix it'"},
-		{wire.HubStart{Agent: "cursor-agent", Task: "look", ReadOnly: true}, "", "", "", "", ""},
+		{wire.HubStart{Agent: "Cursor", Task: "look", ReadOnly: true}, "", "", "", "", ""},
 	} {
 		if c.mode == "" {
-			c.p.Agent, c.mode, c.limit, c.label = "cursor", "oneshot", "600", "Hub: cursor · look"
-			c.agent = "'cursor-agent' '-p' '--trust' '--mode' 'ask' ' look'"
+			c.p.Agent, c.mode, c.limit, c.label = "grok", "oneshot", "600", "Hub: grok · look"
+			c.agent = "'grok' '--sandbox' 'read-only' '-p' ' look'"
 		}
 		t.Run(c.p.Agent+" "+c.mode, func(t *testing.T) {
 			d := newHubTrial(t)
@@ -928,7 +928,7 @@ func TestHubSessionOfAPartner(t *testing.T) {
 	d.wantResume(run.ID, `["codex","resume","--no-daemon","t1"]`)
 	d.resumes("t2")
 	d.wantResume(run.ID, `["codex","resume","--no-daemon","t2"]`)
-	d.resumes("") // as Cursor's for a while, when another pane may have its chat
+	d.resumes("") // as Grok's for a while, when another pane may have its chat
 	uiMust(t, d.h.remember())
 	d.wantResume(run.ID, `["codex","resume","--no-daemon","t2"]`)
 }

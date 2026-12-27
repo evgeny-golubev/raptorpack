@@ -33,7 +33,7 @@ func checkPaths(t *testing.T, config, state string, moved bool) {
 		{"HubAnswer", p.HubAnswer("7"), state + "/hub/7.md"},
 		{"HubErr", p.HubErr("7"), state + "/hub/7.err"},
 		{"ClaudePlugins", p.ClaudePlugins(), state + "/claude-plugins"},
-		{"Transcripts", p.Transcripts("cursor"), state + "/transcripts/cursor"},
+		{"Transcripts", p.Transcripts("grok"), state + "/transcripts/grok"},
 		{"PluginData", p.PluginData("tasks"), state + "/plugins/tasks"},
 		{"ClaudeStatusline", p.ClaudeStatusline(), home + "/.claude/state/statusline"},
 		{"AgyStatusline", p.AgyStatusline(), home + "/.gemini/antigravity-cli/state/statusline"},

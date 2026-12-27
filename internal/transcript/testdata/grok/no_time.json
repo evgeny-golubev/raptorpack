@@ -1,5 +1,5 @@
 {
-  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"an answer with no time: no length\"",
+  "lua": "\"Grok's times: a prompt's <timestamp> starts the turn\", \"an answer with no time: no length\"",
   "state": {
     "turn": {
       "at": 0,

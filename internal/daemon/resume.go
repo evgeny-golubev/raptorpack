@@ -210,9 +210,6 @@ func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found
 		cancel()
 	}
 	plain := string(p.agent.Kind)
-	if p.agent.Kind == agent.Cursor {
-		plain = "cursor-agent"
-	}
 	found.entry.Kind = resume.Agent
 	// Lua may have just typed the held command, and the session shows up later.
 	typed := r.now().Before(was.until) && strings.HasPrefix(was.entry.Command, plain+" ")

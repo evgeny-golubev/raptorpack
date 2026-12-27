@@ -58,7 +58,7 @@ Exit codes: 0 fine, 1 the command failed, 2 wrong arguments, 3 the run failed, w
 `
 	hubRunHelp = `run AGENT "task" [options]
 
-Starts claude, codex, agy, pi, opencode or cursor in a minimized float of this tab. This is for another agent's program.
+Starts claude, codex, agy, pi, opencode or grok in a minimized float of this tab. This is for another agent's program.
 Your own subagents run through your own tools.
 
   --wait SECONDS      Wait for a oneshot's answer and print it. When the time is up, the run goes on
@@ -69,7 +69,7 @@ Your own subagents run through your own tools.
   --cwd FOLDER        The folder to work in, instead of your pane's
   --args "OPTIONS"    More options for the agent's program, split on spaces, without quotes or "--" in them
   --timeout SECONDS   End a oneshot after this time, instead of 600 seconds
-  --readonly          Keep a Cursor oneshot from editing files. Other agents ignore it
+  --readonly          Keep a Grok oneshot from editing files. Other agents ignore it
   --announce false    Keep the task of an interactive agent or a partner out of the tab's conversation
   --parent PANE       The pane that the run belongs to, instead of yours
   --session ID        The session of Rex to run in, instead of the pane's

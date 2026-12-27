@@ -104,7 +104,7 @@ func TestStatus(t *testing.T) {
 func TestStatusAsksForOwnStates(t *testing.T) {
 	testenv.Isolate(t)
 	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) {
-		return wire.Status{Agents: []wire.AgentPane{{Agent: "cursor", State: "idle"}}}, nil, false
+		return wire.Status{Agents: []wire.AgentPane{{Agent: "grok", State: "idle"}}}, nil, false
 	})
 	if code, stdout, _ := status(t); code != 0 || !strings.Contains(stdout, "idle") {
 		t.Errorf("%d, %s", code, stdout)

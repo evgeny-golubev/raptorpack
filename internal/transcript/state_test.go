@@ -282,7 +282,7 @@ func TestKeptTextIsSmall(t *testing.T) {
 		"claude": {`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"run <<E\n` + output + `"}}]}}`,
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","is_error":true,"content":"` + output + `"}]}}`},
 		"codex": {codexItemLine(1, `{"type":"CommandExecution","status":"failed","command":"run","aggregated_output":"`+output+`"}`)},
-		"cursor": {`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"1","toolName":"Shell","args":{"command":"run"}}]}`,
+		"grok": {`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"1","toolName":"Shell","args":{"command":"run"}}]}`,
 			`{"role":"tool","content":[{"type":"tool-result","toolCallId":"1","isError":true,"result":"` + output + `"}]}`},
 		"opencode": {openCodeTools(`{"type":"tool","id":"1","name":"shell","state":{"status":"error","input":{"command":"run"},"content":[{"text":"` + output + `"}]}}`)},
 	} {
@@ -441,7 +441,7 @@ func TestAsksOfEachAgent(t *testing.T) {
 			`{"type":"user","id":"m1","data":{"text":"Fix it","time":{"created":1780000000000}}}`,
 			`{"type":"assistant","id":"m2","data":{"time":{"created":1780000001000,"completed":1780000002000}},"parts":[{"type":"text","text":"Fixed. Commit it?"}]}`,
 		}, []string{`{"type":"user","id":"m3","data":{"text":"Yes","time":{"created":1780000003000}}}`}},
-		"cursor": {[]string{
+		"grok": {[]string{
 			`{"role":"user","content":"Fix it"}`,
 			`{"role":"assistant","content":[{"type":"text","text":"Fixed. Commit it?"}]}`,
 		}, []string{`{"rexAt":1780000003,"role":"user","content":"Yes"}`}},

@@ -154,8 +154,8 @@ func (d *trial) start() {
 func (d *trial) runs(p *testPane, pid int) {
 	d.t.Helper()
 	program := string(p.kind)
-	if p.kind == agent.Cursor {
-		program = "cursor-agent"
+	if p.kind == agent.Grok {
+		program = "grok"
 	}
 	p.pid = pid
 	d.running[pid] = agent.Process{Parent: 1, Started: int64(pid) * 10, Argv0: program}
@@ -279,7 +279,7 @@ func (d *trial) offered() string {
 func TestRoutes(t *testing.T) {
 	for kind, want := range map[agent.Kind][2]route{
 		agent.Claude: {byHook, byHook}, agent.Pi: {byHook, byHook}, agent.Agy: {byHook, byDoorbell},
-		agent.Codex: {byDoorbell, byQueue}, agent.OpenCode: {byDoorbell, byDoorbell}, agent.Cursor: {byDoorbell, byDoorbell},
+		agent.Codex: {byDoorbell, byQueue}, agent.OpenCode: {byDoorbell, byDoorbell}, agent.Grok: {byHook, byDoorbell},
 	} {
 		if got := [2]route{routeOf(kind, busy), routeOf(kind, idle)}; got != want {
 			t.Errorf("%s: busy and idle are %v, want %v", kind, got, want)
@@ -288,14 +288,14 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestOffers(t *testing.T) {
-	d := newTrial(t, agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Cursor)
+	d := newTrial(t, agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Grok)
 	for _, p := range d.panes {
 		d.state(p, rex.PaneWorking)
 	}
 	d.sync()
-	first := d.ask("claude-1", "codex-1", "agy-1", "pi-1", "opencode-1", "cursor-1")
+	first := d.ask("claude-1", "codex-1", "agy-1", "pi-1", "opencode-1", "grok-1")
 	d.looks()
-	if got, want := d.offered(), "1 to claude-1, 3 to agy-1, 4 to pi-1"; first != 1 || got != want {
+	if got, want := d.offered(), "1 to claude-1, 3 to agy-1, 4 to pi-1, 6 to grok-1"; first != 1 || got != want {
 		t.Errorf("the hooks may take %s, want %s", got, want)
 	}
 	d.want("all are busy", "")
@@ -315,7 +315,7 @@ func TestOffers(t *testing.T) {
 	d.hooks.taken = nil
 	must(t, d.Threads.Cancel(t.Context(), d.caller(), 3, d.now))
 	d.looks()
-	if got := d.offered(); got != "4 to pi-1" {
+	if got := d.offered(); got != "4 to pi-1, 6 to grok-1" {
 		t.Errorf("after a delivery and a cancel: %s", got)
 	}
 
@@ -323,7 +323,7 @@ func TestOffers(t *testing.T) {
 	d.status.Rex.Connected = false
 	d.ask("claude-1")
 	d.looks()
-	if got := d.offered(); got != "4 to pi-1, 7 to claude-1" {
+	if got := d.offered(); got != "4 to pi-1, 6 to grok-1, 7 to claude-1" {
 		t.Errorf("without Rex: %s", got)
 	}
 }

@@ -145,9 +145,9 @@ func TestHubCalls(t *testing.T) {
 		call   string
 		want   []string
 	}{
-		{[]string{"run", "--readonly", "cursor", "look", "--model", "m", "--args", "--x y", "--timeout", "9", "--cwd", "sub"}, "",
+		{[]string{"run", "--readonly", "grok", "look", "--model", "m", "--args", "--x y", "--timeout", "9", "--cwd", "sub"}, "",
 			wire.HubStarted{HubRun: hubRunAs(nil)},
-			`hub_start {"agent":"cursor","task":"look","model":"m","args":"--x y","readonly":true,"cwd":"` + filepath.Join(here, "sub") + `","timeout":9,"announce":true}`,
+			`hub_start {"agent":"grok","task":"look","model":"m","args":"--x y","readonly":true,"cwd":"` + filepath.Join(here, "sub") + `","timeout":9,"announce":true}`,
 			[]string{"codex-x1 (oneshot, minimized): running\n", "don't start it again", "hub read codex-x1 --wait 600`"}},
 		{[]string{"run", "codex", "-"}, "- one\n- two\n", wire.HubStarted{HubRun: hubRunAs(nil)},
 			`hub_start {"agent":"codex","task":"- one\n- two\n","announce":true}`, nil},

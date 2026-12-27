@@ -8,10 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +18,7 @@ import (
 
 func init() {
 	adapters[Agy] = func(h *host) Adapter {
-		return &agyAdapter{host: h, openFiles: agyOpenFiles, sessions: cache[paneKey, *Session]{ttl: 5 * time.Second}}
+		return &agyAdapter{host: h, openFiles: openFiles, sessions: cache[paneKey, *Session]{ttl: 5 * time.Second}}
 	}
 }
 
@@ -49,22 +47,6 @@ type agyStatusline struct {
 		Remaining any    `json:"remaining_fraction"`
 		ResetTime string `json:"reset_time"`
 	} `json:"quota"`
-}
-
-const agyLsofTimeout = 5 * time.Second
-
-// agyOpenFiles has a line "n<path>" for each file a process has open.
-func agyOpenFiles(ctx context.Context, pid int) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, agyLsofTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-p", strconv.Itoa(pid), "-n", "-P", "-Fn")
-	// lsof has a child of its own, which could keep the output open.
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("lsof: %w", err)
-	}
-	return string(out), nil
 }
 
 func (a *agyAdapter) home() string {

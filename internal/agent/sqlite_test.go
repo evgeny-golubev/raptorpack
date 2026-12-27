@@ -213,7 +213,7 @@ func TestAdapters(t *testing.T) {
 		return &testAdapter{}
 	}}
 	all := Adapters(h.paths)
-	if len(all) != 1 || all[Cursor] != nil {
+	if len(all) != 1 || all[Grok] != nil {
 		t.Fatalf("got %v", all)
 	}
 	done := make(chan error)

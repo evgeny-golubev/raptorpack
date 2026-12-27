@@ -10,22 +10,22 @@ import (
 )
 
 func init() {
-	parsers["cursor"] = cursorParser{}
+	parsers["grok"] = grokParser{}
 }
 
-// cursorParser reads our own copy of a Cursor chat: one AI-SDK message a line, in
-// order. Cursor logs no permission checks, so the gate stays empty.
-type cursorParser struct{}
+// grokParser reads our own copy of a Grok session: one AI-SDK message a line, in
+// order. Grok logs no permission checks, so the gate stays empty.
+type grokParser struct{}
 
-// cursorRecord is a message. Cursor gives it no time: RexAt is when a copy first
+// grokRecord is a message. Grok gives it no time: RexAt is when a copy first
 // saw it, in seconds, and missing for what the first copy had already.
-type cursorRecord struct {
+type grokRecord struct {
 	RexAt   int64           `json:"rexAt"`
 	Role    string          `json:"role"`
 	Content json.RawMessage `json:"content"`
 }
 
-type cursorPart struct {
+type grokPart struct {
 	Type       string          `json:"type"` // text, reasoning, tool-call or tool-result
 	Text       string          `json:"text"`
 	ToolCallID string          `json:"toolCallId"`
@@ -36,60 +36,60 @@ type cursorPart struct {
 	IsError    bool            `json:"isError"`
 }
 
-// cursorArgs are a call's arguments, whose names differ between versions.
-type cursorArgs struct {
+// grokArgs are a call's arguments, whose names differ between versions.
+type grokArgs struct {
 	ToolInput
-	cursorEdit
-	TargetFile  string       `json:"target_file"`
-	Contents    string       `json:"contents"`
-	Content     string       `json:"content"`
-	FileText    string       `json:"fileText"`
-	Edits       []cursorEdit `json:"edits"`
-	GlobPattern string       `json:"glob_pattern"`
-	Query       string       `json:"query"`
-	SearchTerm  string       `json:"search_term"`
+	grokEdit
+	TargetFile  string     `json:"target_file"`
+	Contents    string     `json:"contents"`
+	Content     string     `json:"content"`
+	FileText    string     `json:"fileText"`
+	Edits       []grokEdit `json:"edits"`
+	GlobPattern string     `json:"glob_pattern"`
+	Query       string     `json:"query"`
+	SearchTerm  string     `json:"search_term"`
 }
 
-type cursorEdit struct {
+type grokEdit struct {
 	OldSnake string `json:"old_string"`
 	OldCamel string `json:"oldString"`
 	NewSnake string `json:"new_string"`
 	NewCamel string `json:"newString"`
 }
 
-func (cursorParser) Record(s *State, line []byte) error {
-	var r cursorRecord
+func (grokParser) Record(s *State, line []byte) error {
+	var r grokRecord
 	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	if r.RexAt > 0 {
-		s.At = cursorStamp(r.RexAt)
+		s.At = grokStamp(r.RexAt)
 	}
-	parts := cursorParts(r.Content)
+	parts := grokParts(r.Content)
 	switch r.Role {
 	case "user":
-		s.cursorUser(cursorText(parts))
+		s.grokUser(grokText(parts))
 	case "assistant":
-		s.cursorAssistant(parts, r.RexAt > 0)
+		s.grokAssistant(parts, r.RexAt > 0)
 	case "tool":
 		for _, part := range parts {
 			if part.Type == "tool-result" {
-				s.cursorResult(part)
+				s.grokResult(part)
 			}
 		}
 	}
 	return nil
 }
 
-func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
-	var r cursorRecord
+func (grokParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
+	var r grokRecord
 	if err := Decode(line, &r); err != nil {
 		return err
 	}
-	parts := cursorParts(r.Content)
+	parts := grokParts(r.Content)
 	at := max(0, r.RexAt)
 	if at == 0 && r.Role == "user" {
-		at = cursorPromptAt(cursorText(parts))
+		at = grokPromptAt(grokText(parts))
 	}
 	a.seen(at)
 	if r.Role != "assistant" {
@@ -113,20 +113,32 @@ func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	return nil
 }
 
-// cursorParts is a message's content or a call's result. A plain string is one
+// grokParts is a message's content or a call's result. A plain string is one
 // text part.
-func cursorParts(content json.RawMessage) []cursorPart {
+func grokParts(content json.RawMessage) []grokPart {
 	if bytes.HasPrefix(content, []byte(`"`)) {
-		part := cursorPart{Type: "text"}
+		part := grokPart{Type: "text"}
 		_ = Decode(content, &part.Text)
-		return []cursorPart{part}
+		return []grokPart{part}
 	}
-	var parts []cursorPart
+	var parts []grokPart
 	_ = Decode(content, &parts)
+	for i, part := range parts {
+		if part.ToolName != "CallDynamicTool" {
+			continue
+		}
+		var call struct {
+			Tool string          `json:"toolName"`
+			Args json.RawMessage `json:"arguments"`
+		}
+		if _ = Decode(part.Args, &call); call.Tool != "" {
+			parts[i].ToolName, parts[i].Args = call.Tool, call.Args
+		}
+	}
 	return parts
 }
 
-func cursorText(parts []cursorPart) string {
+func grokText(parts []grokPart) string {
 	var texts []string
 	for _, part := range parts {
 		if part.Type == "text" {
@@ -136,27 +148,27 @@ func cursorText(parts []cursorPart) string {
 	return strings.Join(texts, "\n")
 }
 
-func (p cursorPart) args() cursorArgs {
+func (p grokPart) args() grokArgs {
 	raw := p.Args
 	if !bytes.HasPrefix(raw, []byte("{")) {
 		raw = p.Input
 	}
-	var args cursorArgs
+	var args grokArgs
 	_ = Decode(raw, &args)
 	return args
 }
 
-var cursorWorkspace = regexp.MustCompile(`Workspace Path:[ \t]*([^\n]+)`)
+var grokWorkspace = regexp.MustCompile(`Workspace Path:[ \t]*([^\n]+)`)
 
-func (s *State) cursorUser(text string) {
+func (s *State) grokUser(text string) {
 	clear(s.Waiting)
 	clear(s.Tools)
-	if at := cursorPromptAt(text); at != 0 {
-		s.At = cursorStamp(at)
+	if at := grokPromptAt(text); at != 0 {
+		s.At = grokStamp(at)
 	}
 	start := strings.TrimLeft(text, space)
 	if strings.HasPrefix(start, "<user_info>") {
-		if m := cursorWorkspace.FindStringSubmatch(text); m != nil {
+		if m := grokWorkspace.FindStringSubmatch(text); m != nil {
 			s.Root = cmp.Or(strings.Trim(m[1], space), s.Root)
 		}
 	}
@@ -165,7 +177,7 @@ func (s *State) cursorUser(text string) {
 		s.compacted()
 	}
 
-	// Without <user_query>, such text is from Cursor itself.
+	// Without <user_query>, such text is from Grok itself.
 	if _, rest, ok := strings.Cut(text, "<user_query>"); ok {
 		if query, _, ok := strings.Cut(rest, "</user_query>"); ok {
 			s.addPrompt(query)
@@ -177,7 +189,7 @@ func (s *State) cursorUser(text string) {
 	}
 }
 
-func (s *State) cursorAssistant(parts []cursorPart, stamped bool) {
+func (s *State) grokAssistant(parts []grokPart, stamped bool) {
 	s.Requests++
 	answered, called := false, false
 	for _, part := range parts {
@@ -202,16 +214,16 @@ func (s *State) cursorAssistant(parts []cursorPart, stamped bool) {
 	}
 }
 
-func (s *State) cursorResult(part cursorPart) {
+func (s *State) grokResult(part grokPart) {
 	call, ok := s.Tools[part.ToolCallID]
 	if !ok {
 		return
 	}
 	delete(s.Tools, part.ToolCallID)
-	args, _ := call.Input.Args.(cursorArgs)
+	args, _ := call.Input.Args.(grokArgs)
 	failed := part.IsError
 	if call.Name == "Shell" {
-		exitFailed, line := cursorShellResult(cursorText(cursorParts(part.Result)))
+		exitFailed, line := grokShellResult(grokText(grokParts(part.Result)))
 		failed = failed || exitFailed
 		s.commandRan(commandRun{Command: args.Command, Description: args.Description, Failed: failed, Error: line})
 	}
@@ -250,10 +262,10 @@ func (s *State) cursorResult(part cursorPart) {
 	}
 }
 
-func (a cursorArgs) hunks() []Hunk {
+func (a grokArgs) hunks() []Hunk {
 	edits := a.Edits
 	if edits == nil {
-		edits = []cursorEdit{a.cursorEdit}
+		edits = []grokEdit{a.grokEdit}
 	}
 	var hunks []Hunk
 	for _, e := range edits {
@@ -262,27 +274,29 @@ func (a cursorArgs) hunks() []Hunk {
 	return hunks
 }
 
-var cursorExitFailed = regexp.MustCompile(`^[\s\v]*Exit code: -?0*[1-9]`)
+var grokExitFailed = regexp.MustCompile(`^[\s\v]*(?:Exit code|exit): -?0*[1-9]`)
 
-// cursorShellResult says whether a command failed by its exit code, and gives the
-// first line of its output, without what Cursor writes around it.
-func cursorShellResult(result string) (failed bool, line string) {
-	output := result
+var grokExit = regexp.MustCompile(`^exit: -?\d+\n`)
+
+// grokShellResult says whether a command failed by its exit code, and gives the
+// first line of its output, without what Grok writes around it.
+func grokShellResult(result string) (failed bool, line string) {
+	output := grokExit.ReplaceAllString(result, "")
 	if _, rest, ok := strings.Cut(result, "```\n"); ok {
 		if fenced, _, ok := strings.Cut(rest, "```"); ok {
 			output = fenced
 		}
 	}
-	return cursorExitFailed.MatchString(result), firstLine(output)
+	return grokExitFailed.MatchString(result), firstLine(output)
 }
 
-var cursorTimestamp = regexp.MustCompile(
+var grokTimestamp = regexp.MustCompile(
 	`<timestamp>[A-Za-z]+, ([A-Za-z]+ \d+, \d+, \d+:\d+ [AP]M) \(UTC(?:([+-]\d+)(?::(\d+))?|[^)]*)\)</timestamp>`)
 
-// cursorPromptAt is the time in a prompt, or 0. Cursor writes it as
+// grokPromptAt is the time in a prompt, or 0. Grok writes it as
 // <timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>.
-func cursorPromptAt(text string) int64 {
-	m := cursorTimestamp.FindStringSubmatch(text)
+func grokPromptAt(text string) int64 {
+	m := grokTimestamp.FindStringSubmatch(text)
 	if m == nil {
 		return 0
 	}
@@ -300,6 +314,6 @@ func cursorPromptAt(text string) int64 {
 	return max(0, at.Unix())
 }
 
-func cursorStamp(at int64) string {
+func grokStamp(at int64) string {
 	return time.Unix(at, 0).UTC().Format(time.RFC3339)
 }

@@ -48,7 +48,7 @@ func routineActions() []routineAction {
 
 const (
 	routineOptions = `
-  --agent AGENT       claude, codex, agy, pi, opencode or cursor
+  --agent AGENT       claude, codex, agy, pi, opencode or grok
   --folder FOLDER     The project's folder
   --schedule "TIME"   Five cron fields (minute hour day month weekday), such as "0 9 * * 1-5",
                       or "YYYY-MM-DD HH:MM" for one start. With "" it only starts by hand

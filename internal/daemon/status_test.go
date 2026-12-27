@@ -43,11 +43,11 @@ func TestStatesFromTheAgentsFiles(t *testing.T) {
 		free := make(chan struct{})
 		defer close(free)
 		files := agentFiles{
-			agent.Cursor: says(agent.Idle), agent.Agy: says(agent.Blocked), agent.Pi: says(agent.Unknown), agent.Codex: says("fails"),
+			agent.Grok: says(agent.Idle), agent.Agy: says(agent.Blocked), agent.Pi: says(agent.Unknown), agent.Codex: says("fails"),
 			agent.Claude: filesAdapter{read: func(agent.Pane) agent.State { <-free; return agent.Idle }}, // another reader has it
 		}
 		panes := []wire.AgentPane{
-			{Agent: "cursor", State: "unknown"}, {Agent: "cursor", State: "working"}, {Agent: "agy", State: "unknown"},
+			{Agent: "grok", State: "unknown"}, {Agent: "grok", State: "working"}, {Agent: "agy", State: "unknown"},
 			{Agent: "pi", State: "unknown"}, {Agent: "codex", State: "unknown"}, {Agent: "opencode", State: "unknown"},
 			{Agent: "agy", State: "idle"}, {Agent: "claude", State: "blocked"},
 		}
@@ -70,8 +70,8 @@ func TestStatesFromTheAgentsFiles(t *testing.T) {
 func TestStatusReadsFilesOnlyWhenAsked(t *testing.T) {
 	reads := 0
 	in := newInbox()
-	in.files = agentFiles{agent.Cursor: filesAdapter{read: func(agent.Pane) agent.State { reads++; return agent.Idle }}}
-	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "cursor", State: "unknown"}}}
+	in.files = agentFiles{agent.Grok: filesAdapter{read: func(agent.Pane) agent.State { reads++; return agent.Idle }}}
+	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "grok", State: "unknown"}}}
 	socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
 	c := hook(t, socket, "")
 	for _, p := range []struct {

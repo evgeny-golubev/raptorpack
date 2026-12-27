@@ -89,7 +89,7 @@ func newDashTrial(t *testing.T, panes ...wire.AgentPane) *dashTrial {
 	t.Cleanup(conversation.close)
 	adapter := &followAdapter{sessions: map[int]agent.Session{}, errs: map[int]error{}, slow: map[int]bool{}}
 	from := &sources{adapters: map[agent.Kind]agent.Adapter{
-		agent.Claude: adapter, agent.Codex: adapter, agent.OpenCode: adapter, agent.Cursor: adapter,
+		agent.Claude: adapter, agent.Codex: adapter, agent.OpenCode: adapter, agent.Grok: adapter,
 	}}
 	snaps := t.TempDir()
 	writer, err := snap.New(snaps, time.Now)
@@ -225,7 +225,7 @@ func TestDashboardAgents(t *testing.T) {
 	ours := dashPane(agent.Claude, "dash", 10, "t1")
 	ours.Label = dashboardLabel
 	closed := dashPane(agent.Claude, "closed", 4, "t1")
-	oc, cur := dashPane(agent.OpenCode, "o", 5, "t2"), dashPane(agent.Cursor, "u", 6, "t2")
+	oc, cur := dashPane(agent.OpenCode, "o", 5, "t2"), dashPane(agent.Grok, "u", 6, "t2")
 	run := dashPane(agent.Claude, "h", 7, "t1")
 	run.Label = "Hub: claude · Review the plan"
 	d := newDashTrial(t, claude, side, crabs, ours, codex, closed, oc, cur, run)
@@ -245,7 +245,7 @@ func TestDashboardAgents(t *testing.T) {
 	ocLog := d.write("opencode.jsonl", fmt.Sprintf(
 		`{"type":"user","seq":1,"id":"m1","data":{"text":"Fix the parser","time":{"created":%d}},"parts":[]}`,
 		time.Now().Add(-2*time.Minute).UnixMilli()))
-	curLog := d.write("cursor.jsonl", fmt.Sprintf(`{"rexAt":%d,"role":"user","content":"Write the docs"}`, time.Now().Add(-20*time.Minute).Unix()))
+	curLog := d.write("grok.jsonl", fmt.Sprintf(`{"rexAt":%d,"role":"user","content":"Write the docs"}`, time.Now().Add(-20*time.Minute).Unix()))
 	d.adapter.set(func() {
 		d.adapter.sessions[1] = agent.Session{Title: "full", Model: "claude-opus-5-5", Used: &used, Folder: "/src/app", Transcript: claudeLog}
 		d.adapter.sessions[5] = agent.Session{Title: "parser", State: agent.Working, Transcript: ocLog}
@@ -295,8 +295,8 @@ func TestDashboardAgents(t *testing.T) {
 	if o := d.find("o"); o.Title != "parser" || o.Chat != "" || runTexts(o) != "Fix the parser" || o.Runs[0].MS != nil {
 		t.Errorf("OpenCode, working without a record: %+v", o)
 	}
-	if u := d.find("u"); u.Agent != agent.Cursor || runTexts(u) != "Write the docs" || u.Folder != "/src/pane" {
-		t.Errorf("Cursor: %+v", u)
+	if u := d.find("u"); u.Agent != agent.Grok || runTexts(u) != "Write the docs" || u.Folder != "/src/pane" {
+		t.Errorf("Grok: %+v", u)
 	}
 
 	seq := d.seq()

@@ -472,7 +472,7 @@ type HubStart struct {
 	Task     string `json:"task,omitempty"`     // only a oneshot needs one
 	Model    string `json:"model,omitempty"`    // the agent's own name for it
 	Args     string `json:"args,omitempty"`     // more of the agent's options, split on spaces
-	ReadOnly bool   `json:"readonly,omitempty"` // only for a Cursor oneshot
+	ReadOnly bool   `json:"readonly,omitempty"` // only for a Grok oneshot
 	// Folder is a full path, or empty for the one that Parent works in.
 	Folder  string `json:"cwd,omitempty"`
 	Timeout int64  `json:"timeout,omitempty"` // of a oneshot in seconds, or 0 for 10 minutes

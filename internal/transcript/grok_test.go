@@ -9,16 +9,16 @@ import (
 	"testing"
 )
 
-func cursorCase(t *testing.T, name string) []string {
+func grokCase(t *testing.T, name string) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata/cursor", name+".jsonl"))
+	data, err := os.ReadFile(filepath.Join("testdata/grok", name+".jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-func TestCursorPromptAt(t *testing.T) {
+func TestGrokPromptAt(t *testing.T) {
 	for text, want := range map[string]int64{
 		"Monday, Jul 6, 2026, 2:00 PM (UTC+2)":                   1783339200,
 		"Sunday, Dec 6, 2026, 7:00 AM (UTC-5)":                   1796558400,
@@ -32,28 +32,30 @@ func TestCursorPromptAt(t *testing.T) {
 		"Monday, Jan 99999999999999999999, 2026, 5:05 AM (UTC)":  0,
 		"Monday, Jan 5, 2026, 5:05 AM (UTC+9999999999999999999)": 0,
 	} {
-		equal(t, text, cursorPromptAt("Hi <timestamp>"+text+"</timestamp>"), want)
+		equal(t, text, grokPromptAt("Hi <timestamp>"+text+"</timestamp>"), want)
 	}
 }
 
-func TestCursorShellResult(t *testing.T) {
+func TestGrokShellResult(t *testing.T) {
 	for result, want := range map[string]string{
 		"Exit code: 0\n\nCommand output:\n\n```\nok\n```\n\nDone.": "false ok",
 		"\nExit code: 12\n\n```\n\n bad\nmore\n```":                "true bad",
 		"Exit code: -1\n```\n```":                                  "true ",
 		"Exit code: 10":                                            "true Exit code: 10",
 		"```\nnot closed":                                          "false ```",
+		"exit: 1\nls: /x: No such file\n":                          "true ls: /x: No such file",
+		"exit: 0\nfine\n":                                          "false fine",
 		"The user said no":                                         "false The user said no",
 		"":                                                         "false ",
 	} {
-		failed, line := cursorShellResult(result)
+		failed, line := grokShellResult(result)
 		equal(t, result, fmt.Sprint(failed, " ", line), want)
 	}
 }
 
 // A case file can't tell a turn that runs from one that ended at once.
-func TestCursorTurn(t *testing.T) {
-	s := NewState("cursor")
+func TestGrokTurn(t *testing.T) {
+	s := NewState("grok")
 	for i, want := range []string{
 		"1796589180 none none",
 		"1796589180 none none",
@@ -62,15 +64,15 @@ func TestCursorTurn(t *testing.T) {
 		"1796589180 none none",
 		"0 none none",
 	} {
-		line := cursorCase(t, "no_time")[i]
+		line := grokCase(t, "no_time")[i]
 		s.record([]byte(line))
 		run := s.Runs[len(s.Runs)-1]
 		equal(t, "turn and run after "+line, fmt.Sprint(s.Turn.At, " ", msText(s.Turn.MS), " ", msText(run.MS)), want)
 	}
 }
 
-func TestCursorSubagentPath(t *testing.T) {
-	a, gate := NewAgent("kid", "cursor"), newGate()
+func TestGrokSubagentPath(t *testing.T) {
+	a, gate := NewAgent("kid", "grok"), newGate()
 	line := `{"role":"assistant","content":[{"type":"tool-call","toolCallId":"r","toolName":"Read","args":{"target_file":"/src/a.lua"}}]}`
 	if err := a.record([]byte(line), &gate); err != nil {
 		t.Fatal(err)
@@ -78,12 +80,12 @@ func TestCursorSubagentPath(t *testing.T) {
 	equal(t, "tool", a.Tools[0], "Read /src/a.lua")
 }
 
-func TestCursorRewrittenSubagent(t *testing.T) {
+func TestGrokRewrittenSubagent(t *testing.T) {
 	step := func(text string) string {
 		return fmt.Sprintf(`{"rexAt":100,"role":"assistant","content":[{"type":"text","text":%q}]}`+"\n", text)
 	}
 	path := filepath.Join(t.TempDir(), "kid.jsonl")
-	a, gate := NewAgent("kid", "cursor"), newGate()
+	a, gate := NewAgent("kid", "grok"), newGate()
 	a.Type = "generalPurpose"
 	r := NewAgentReader(path, a)
 	for _, c := range []struct{ name, text, want string }{
@@ -97,10 +99,10 @@ func TestCursorRewrittenSubagent(t *testing.T) {
 	}
 }
 
-func TestCursorOddRecords(t *testing.T) {
+func TestGrokOddRecords(t *testing.T) {
 	var records []any
 	for _, name := range []string{"no_time", "tools", "subagent"} {
-		for _, line := range cursorCase(t, name) {
+		for _, line := range grokCase(t, name) {
 			var record any
 			if err := json.Unmarshal([]byte(line), &record); err != nil {
 				t.Fatal(err)
@@ -110,7 +112,7 @@ func TestCursorOddRecords(t *testing.T) {
 	}
 	for i, record := range records {
 		oddValues(record, func() {
-			s, a := NewState("cursor"), NewAgent("sub", "cursor")
+			s, a := NewState("grok"), NewAgent("sub", "grok")
 			// The records around it, since a result needs its call.
 			for _, r := range records[max(0, i-1):min(len(records), i+2)] {
 				line := caseJSON(r)
@@ -125,11 +127,21 @@ func TestCursorOddRecords(t *testing.T) {
 			caseJSON(s)
 		})
 	}
-	s := NewState("cursor")
+	s := NewState("grok")
 	for _, line := range []string{"null", "[]", `"x"`, "1", "{}"} {
 		s.record([]byte(line))
 	}
 	equal(t, "odd but JSON", s.Broken, 0)
 	s.record([]byte(`{"role":`))
 	equal(t, "not JSON", s.Broken, 1)
+}
+
+func TestGrokDynamicTool(t *testing.T) {
+	a, gate := NewAgent("kid", "grok"), newGate()
+	line := `{"role":"assistant","content":[{"type":"tool-call","toolCallId":"r","toolName":"CallDynamicTool",` +
+		`"args":{"namespace":"n","toolName":"Task","arguments":{"description":"count files"}}}]}`
+	if err := a.record([]byte(line), &gate); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "tool", a.Tools[0], "Task count files")
 }
