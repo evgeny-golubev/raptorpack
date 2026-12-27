@@ -1029,17 +1029,17 @@ func TestSettingsInTheSnapshots(t *testing.T) {
 		}
 	}
 	eventually(t, "a snapshot", func() bool { _, got, ok := readSnap(file); return ok && len(got.Settings) == len(config.Items(config.Defaults())) })
-	shows("at the start", "sidecar.auto_show=true sidecar.width=30 plugins.changes=false plugins.tasks=false plugins.reminders=false dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
+	shows("at the start", "sidecar.auto_show=true sidecar.width=30 plugins.changes=false plugins.tasks=false plugins.reminders=false plugins.prompts=false prompts.storage=sqlite dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
 
 	ctx := testContext(t)
 	c := dial(t, p.Socket(), "cli")
 	uiMust(t, config.Set(p.Settings(), "sidecar.width", 35))
 	uiMust(t, c.Call(ctx, wire.MethodSettingsChanged, nil, nil))
-	shows("settings_changed", "sidecar.auto_show=true sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
+	shows("settings_changed", "sidecar.auto_show=true sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false plugins.prompts=false prompts.storage=sqlite dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
 
 	off := false
 	uiMust(t, c.Call(ctx, wire.MethodSidecarAutoShow, wire.SidecarAutoShow{On: &off}, nil))
-	shows("sidecar_auto_show", "sidecar.auto_show=false sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
+	shows("sidecar_auto_show", "sidecar.auto_show=false sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false plugins.prompts=false prompts.storage=sqlite dashboard.open=float pond.auto_show=true resume.enabled=true resume.mode=allow_full")
 }
 
 // Uninstall closes the sidecars, or their Lua would start the daemon again.
