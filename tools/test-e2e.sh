@@ -1382,7 +1382,8 @@ smoke_e2e_hub_toggle_stop() {
 	}
 	within 50 run_is "$HUB3" layer_state minimized || hub_refused "$HUB3" "the float is not minimized" || return 1
 	block=$(run_field "$HUB3" block_id)
-	[ "$(fed_run "$HUB3" | cut -d' ' -f1)" = - ] || {
+	# The pane's label is known before the run is.
+	within 50 fed_run_is "$HUB3" "- running " || {
 		echo "run $HUB3 is $(fed_run "$HUB3"), so AGENTS has it too" >&2
 		return 1
 	}
