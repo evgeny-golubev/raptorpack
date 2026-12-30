@@ -1381,7 +1381,7 @@ func TestFollowFocusOnAHubFloat(t *testing.T) {
 		f.tab(true, "a", a, b, i, d, j)
 		follower := f.follow("side")
 		followWait(time.Second)
-		both := "codex-i running external open | claude-d running docked external open"
+		both := "codex-i running open | claude-d running docked open"
 		wants("at the start", "a", both)
 
 		focus("i")
@@ -1411,6 +1411,6 @@ func TestFollowFocusOnAHubFloat(t *testing.T) {
 		focus("i")
 		f.ends("codex-i", hub.Stopped)
 		followWait(talkWait + sendEvery)
-		wants("stopped from the sidecar", "a", "codex-i stopped external open | claude-d running docked external open")
+		wants("stopped from the sidecar", "a", "codex-i stopped external open | claude-d running docked open")
 	})
 }
