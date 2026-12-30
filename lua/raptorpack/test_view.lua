@@ -346,19 +346,27 @@ end
 function tests.hub_runs_goldens_show_the_runs()
 	for _, cols in ipairs({ 40, 24 }) do
 		local golden = assert(read(snap_dir .. "hub_runs.w" .. cols .. ".txt"))
-		for _, needle in ipairs({ "AGENTS · 3 r", "↗⇄⧉ cod", "↗ codex", "stub line 2", "? 3: ↗⇄ pi-1" }) do
+		for _, needle in ipairs({ "AGENTS · 1 r", "↗ codex", "stub line 2" }) do
 			equal(golden:find(needle, 1, true) ~= nil, true, needle .. " in hub_runs.w" .. cols)
 		end
 	end
 	local golden = assert(read(snap_dir .. "hub_runs.w40.txt"))
-	equal(golden:find("0 own · ↗ 5 external", 1, true) ~= nil, true, "the title's count")
-	equal(golden:find("Pair on the token", 1, true), nil, "the partner stays out of AGENTS")
+	equal(golden:find("0 own · ↗ 3 external", 1, true) ~= nil, true, "the title's count")
+	for _, name in ipairs({ "codex-2 ↗", "pi-1 ↗", "claude-2 ↗" }) do
+		equal(golden:find(name, 1, true) ~= nil, true, name .. " in MEMBERS")
+	end
+	for _, task in ipairs({ "Pair on the token", "Fix the flaky", "Draft the" }) do
+		equal(golden:find(task, 1, true), nil, task .. " stays out of AGENTS")
+	end
 end
 
 function tests.runs_without_external()
 	local env = load("hub_runs")
 	for _, r in ipairs(env.data.runs) do
 		r.external = false
+	end
+	for _, m in ipairs(env.data.members) do
+		m.hub = nil
 	end
 	local rows = view.rows(env, 40, {})
 	equal(#run_rows(rows), 0, "no run rows")
@@ -376,12 +384,12 @@ end
 function tests.run_selection_is_reversed()
 	local env = load("hub_runs")
 	equal(reversed_text(view.rows(env, 40, {})), "", "not selected")
-	local rows = view.rows(env, 40, { run = "codex-docked001" })
-	equal(reversed_text(rows):find("↗⇄⧉ codex-2", 1, true) ~= nil, true, "selected: " .. reversed_text(rows))
-	has(rows, "running · docked")
+	local rows = view.rows(env, 40, { run = "codex-running01" })
+	equal(reversed_text(rows):find("↗ codex", 1, true) ~= nil, true, "selected: " .. reversed_text(rows))
+	has(rows, "running · float closed")
 	for _, row in ipairs(run_rows(rows)) do
-		if text(row):find("running · docked", 1, true) then
-			equal(row.run, "codex-docked001", "detail row.run")
+		if text(row):find("running · float closed", 1, true) then
+			equal(row.run, "codex-running01", "detail row.run")
 		end
 	end
 	rows = view.rows(env, 40, { run = "nope" })

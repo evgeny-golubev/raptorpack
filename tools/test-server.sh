@@ -468,7 +468,7 @@ fed_hub_steps() {
 		return 1
 	}
 	press "$S" "$SIDE" enter || return 1
-	wait_cli_log "hub toggle --sidecar $SIDE -- codex-docked001" || return 1
+	wait_capture "$SIDE" "The run has no float" || return 1
 	row=$(rx capture -b "$SIDE" | grep -n "↗ codex Run" | head -1 | cut -d: -f1)
 	[ -n "$row" ] || {
 		echo "no running codex row on screen" >&2
@@ -494,12 +494,17 @@ fed_hub_steps() {
 		echo "x with no run row ran: $(cat "$N/cli.log")" >&2
 		return 1
 	}
+	sed 's/"selected":"block:1"/"selected":"block:3"/' "$ROOT/testdata/snap/hub_runs.json" >"$N/docked.json" || return 1
+	feed_next 1 true "$N/docked.json" || return 1
+	wait_capture "$SIDE" "▸ ● codex-2" || return 1
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "hub toggle --sidecar $SIDE -- codex-docked001"
 }
 
-# hub_runs draws its golden; down walks into the docked codex's row with no
-# CLI call and Enter toggles it; a click on the running codex row and x stop
+# hub_runs draws its golden; down walks into the running codex's row with no
+# CLI call and Enter says that it has no float; a click on the row and x stop
 # it, a failing stop toasts, and a snapshot without the run drops the row and
-# the selection. cli.fail goes on every path.
+# the selection. Enter on the docked codex in MEMBERS toggles it. cli.fail goes on every path.
 smoke_fed_hub() {
 	fed_hub_steps
 	ok=$?

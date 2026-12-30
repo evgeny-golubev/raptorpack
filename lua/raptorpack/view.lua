@@ -110,7 +110,7 @@ function M.notices(cols, banner, toast, err)
 end
 
 --- A MEMBERS row of n cells: the model goes first when it gets narrow,
---- then the title in the gap.
+--- then the title in the gap. A ↗ marks one that runs in Hub.
 local function member_row(m, picked, n)
 	local accent = { fg = theme.of(m.agent).accent }
 	local name = plain(m.name or m.agent or "")
@@ -118,6 +118,7 @@ local function member_row(m, picked, n)
 		{ picked and "▸ " or "  ", bold },
 		{ "● ", accent },
 		{ name ~= "" and name or "agent", bold },
+		{ m.hub and " ↗" or "", accent },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
 	local st = { { "  " }, theme.badge(theme.state(m), m.agent, m.asks) }

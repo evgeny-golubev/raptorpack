@@ -797,8 +797,8 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	return s
 }
 
-// shownRuns are for AGENTS those of the selected agent, where partners don't count, and
-// for MEMBERS those in its panes.
+// shownRuns are for AGENTS those of the selected agent, and for MEMBERS those in its
+// panes. A partner, or an interactive run that is a member, shows in MEMBERS only.
 func (f *follower) shownRuns() []sessiontab.Run {
 	shown := ""
 	if f.shown != nil {
@@ -817,7 +817,7 @@ func (f *follower) shownRuns() []sessiontab.Run {
 // shownRun is a run as the agent in the pane shown sees it, with in the member in the
 // run's pane, if any. It is false when the run shows neither in AGENTS nor in MEMBERS.
 func shownRun(r tabRun, shown string, in *member, place runPlace, open bool) (sessiontab.Run, bool) {
-	r.External = shown != "" && r.opener == shown && r.Kind != hub.Partner
+	r.External = shown != "" && r.opener == shown && r.Kind != hub.Partner && (r.Kind == hub.Oneshot || in == nil)
 	if in == nil && !r.External {
 		return sessiontab.Run{}, false
 	}

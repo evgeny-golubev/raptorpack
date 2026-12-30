@@ -552,6 +552,33 @@ local function toggle_run(self, id)
 	end
 end
 
+--- The interactive Hub run in the picked member's pane, which AGENTS leaves
+--- to MEMBERS, or nil.
+local function member_run(self)
+	local list, at = view.data(self.cache.env).runs, current(self)
+	for _, r in ipairs(type(list) == "table" and list or {}) do
+		if type(r) == "table" and at and r.block == at and r.kind == "interactive" and r.state == "running" and r.open then
+			return r
+		end
+	end
+end
+
+local function stop_run(self, r)
+	run_cli(self, { { "hub", "stop", "--sidecar", self.id, "--", r.id } })
+end
+
+--- Stops a member's run at the second x, as a member is always selected.
+local function stop_member(self, r)
+	local ask = "Press x again to stop " .. (r.name or r.id)
+	if self.cache.toast and self.cache.toast.text == ask then
+		self.cache.toast = nil
+		self:redraw()
+		stop_run(self, r)
+	else
+		snap.toast(self, ask)
+	end
+end
+
 local function focus_index(self)
 	return index_of(self.cache.boxes or {}, self.cache.focus)
 end
@@ -708,6 +735,8 @@ local session_keys = {
 			toggle_run(self, self.cache.hub_run)
 		elseif self.cache.held then
 			answer_held(self, self.cache.held)
+		elseif member_run(self) then
+			toggle_run(self, member_run(self).id)
 		elseif agent then
 			focus(self, agent)
 		end
@@ -715,11 +744,11 @@ local session_keys = {
 	x = function(self)
 		local r = self.cache.hub_run and run_of(self, self.cache.hub_run)
 		if r and r.state == "running" then
-			run_cli(self, { { "hub", "stop", "--sidecar", self.id, "--", r.id } })
+			stop_run(self, r)
 		elseif self.cache.held then
 			run_cli(self, { { "cancel", "--sidecar", self.id, "--", tostring(self.cache.held) } })
-		else
-			press_routine(self, "x")
+		elseif not press_routine(self, "x") and not r and member_run(self) then
+			stop_member(self, member_run(self))
 		end
 	end,
 	space = function(self)
@@ -759,6 +788,9 @@ local function footer_keys(self)
 		return { "Enter answer", "x cancel" }
 	end
 	local keys = { "[ ] box", "z fold" }
+	if member_run(self) then
+		return format.concat({ "↑↓ select", "Enter show or hide", "x stop" }, keys)
+	end
 	return members(self)[1] and format.concat({ "↑↓ select", "Enter go" }, keys) or keys
 end
 

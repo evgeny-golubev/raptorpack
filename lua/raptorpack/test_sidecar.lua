@@ -1420,7 +1420,7 @@ function tests.held_gone_from_the_snapshot_clears_the_selection()
 end
 
 local hub_runs = read_fixture("hub_runs")
-local hub_order = { "codex-docked001", "codex-running01", "pi-blocked0001", "claude-done0001", "agy-failed0001" }
+local hub_order = { "codex-running01", "claude-done0001", "agy-failed0001" }
 
 --- A ready sidecar showing hub_runs: claude-1 (block:1) is selected and
 --- opened the runs in hub_order. `change` may edit the data first.
@@ -1464,9 +1464,9 @@ function tests.hub_down_walks_runs_then_held_then_on()
 	equal(b.cache.hub_run, nil, "past the runs")
 	equal(b.cache.held, 7, "the held request")
 	press(b, "up")
-	equal(b.cache.hub_run, hub_order[5], "up: back to the last run")
+	equal(b.cache.hub_run, hub_order[3], "up: back to the last run")
 	equal(b.cache.held, nil, "and off the request")
-	for i = 4, 1, -1 do
+	for i = 2, 1, -1 do
 		press(b, "up")
 		equal(b.cache.hub_run, hub_order[i], "up to " .. i)
 	end
@@ -1474,7 +1474,7 @@ function tests.hub_down_walks_runs_then_held_then_on()
 	equal(b.cache.hub_run, nil, "up from the first run: the member")
 	run()
 	equal(#st.started, 0, "still no CLI call")
-	for _ = 1, 7 do
+	for _ = 1, 5 do
 		press(b, "down")
 	end
 	equal(b.cache.hub_run, nil, "past the request")
@@ -1513,19 +1513,23 @@ function tests.hub_run_off_the_screen_is_reached()
 end
 
 function tests.hub_enter_and_click_toggle_an_open_run()
-	local b = hub_ready()
+	local b = hub_ready(function(data)
+		for _, r in ipairs(data.runs) do
+			r.open = r.open or r.id == "codex-running01"
+		end
+	end)
 	press(b, "down")
 	press(b, "enter")
 	run()
-	local toggle = "hub toggle --sidecar side -- codex-docked001"
+	local toggle = "hub toggle --sidecar side -- codex-running01"
 	equal(argvs(), toggle, "enter toggles")
 	equal(st.started[1].timeout, 5, "the talk limit")
 	draw(b)
 	local y, row = row_where(b, "run")
-	equal(row.run, "codex-docked001", "the first run row")
+	equal(row.run, "codex-running01", "the first run row")
 	b.cache.hub_run = nil
 	click(b, 5, y)
-	equal(b.cache.hub_run, "codex-docked001", "the click selects it")
+	equal(b.cache.hub_run, "codex-running01", "the click selects it")
 	run()
 	equal(argvs(), toggle .. "|" .. toggle, "the click toggles")
 	all_strings()
@@ -1565,7 +1569,6 @@ function tests.hub_x_stops_a_running_run()
 	equal(st.started[1].timeout, 5, "the talk limit")
 	all_strings()
 	press(b, "down")
-	press(b, "down")
 	equal(b.cache.hub_run, "claude-done0001", "the done claude row")
 	press(b, "x")
 	run()
@@ -1575,6 +1578,57 @@ function tests.hub_x_stops_a_running_run()
 	press(b, "x")
 	run()
 	has(draw(b), "! raptorpack: no daemon answered", "a failing call: the toast")
+end
+
+--- hub_runs with the member in pane `block` selected.
+local function hub_member(block)
+	return hub_ready(function(data)
+		data.selected = block
+		for _, r in ipairs(data.runs) do
+			r.external = nil
+		end
+	end)
+end
+
+function tests.hub_member_keys_act_on_its_interactive_run()
+	local b = hub_member("block:3")
+	press(b, "enter")
+	run()
+	equal(argvs(), "hub toggle --sidecar side -- codex-docked001", "Enter")
+	press(b, "x")
+	run()
+	equal(#st.started, 1, "the first x only asks")
+	has(draw(b), "Press x again to stop", "what it asks")
+	press(b, "x")
+	run()
+	equal(#st.started, 2, "the second x")
+	equal(table.concat(st.started[2].argv or {}, " "):find("hub stop --sidecar side -- codex-docked001", 1, true) ~= nil, true, "stops")
+	press(b, "x")
+	run()
+	equal(#st.started, 2, "and the next one asks again")
+end
+
+function tests.hub_member_x_asks_for_each_run()
+	local b = hub_member("block:3")
+	press(b, "x")
+	b.cache.picked = "block:4"
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "another run is asked about first")
+	press(b, "x")
+	run()
+	equal(argvs(), "hub stop --sidecar side -- pi-blocked0001", "then stopped")
+end
+
+function tests.hub_partner_keeps_its_keys()
+	local b = hub_member("block:5")
+	press(b, "x")
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x does nothing")
+	press(b, "enter")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:5|focus --agent block:5", "Enter goes to it")
 end
 
 function tests.hub_selection_clears()
@@ -1606,7 +1660,7 @@ function tests.hub_selection_clears()
 	equal(b.cache.hub_run, nil, "folding AGENTS clears it")
 	press(b, "z")
 	press(b, "down")
-	equal(b.cache.hub_run, hub_order[1], "unfolded: down selects again")
+	equal(b.cache.hub_run, hub_order[2], "unfolded: down selects again")
 	draw(b)
 	click(b, 5, (row_where(b, "agent")))
 	equal(b.cache.hub_run, nil, "a MEMBERS click clears it")
@@ -2081,7 +2135,9 @@ function tests.footer_names_the_selected_rows_keys()
 	has(draw(b), "? help · Enter answer · x cancel", "a held request")
 	b = hub_ready()
 	press(b, "down")
-	has(draw(b), "Enter show or hide · x stop", "a run")
+	has(draw(b), "? help · x stop", "a run without a float")
+	b = hub_member("block:3")
+	has(draw(b, 80), "↑↓ select · Enter show or hide · x stop", "a member that is a run")
 end
 
 function tests.log_fits_the_screen()

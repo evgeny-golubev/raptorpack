@@ -1237,7 +1237,11 @@ row_shows() {
 }
 
 tfeed_selected() {
-	[ "$(snap_get "$TFEED" '$s->{data}{selected}')" = "$TCLAUDE" ]
+	tfeed_selects "$TCLAUDE"
+}
+
+tfeed_selects() {
+	[ "$(snap_get "$TFEED" '$s->{data}{selected}')" = "$1" ]
 }
 
 # The sidecar draws that too. A click before it would land on a row that moves.
@@ -1358,8 +1362,8 @@ smoke_e2e_hub_codex() {
 	argv_ends codex ' exec -- \ check'
 }
 
-# An interactive run's float shows and minimizes from the sidecar, with
-# claude-1's details kept, and x stops it.
+# An interactive run is in MEMBERS, not in AGENTS. Its float shows and minimizes
+# from there, x twice stops it, and then AGENTS has it.
 smoke_e2e_hub_toggle_stop() {
 	[ -n "$TFEED" ] || {
 		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
@@ -1371,25 +1375,36 @@ smoke_e2e_hub_toggle_stop() {
 	HUB3NAME=$(printf '%s\n' "$started" | sed -n 2p)
 	[ -n "$HUB3" ] || return 1
 	label="↗⇄ ${HUB3NAME:-claude}"
-	within 100 shows "$TSIDE" "$label" || {
-		echo "AGENTS shows no $label:" >&2
+	within 100 shows "$TSIDE" "${HUB3NAME:-claude} ↗" || {
+		echo "MEMBERS shows no ${HUB3NAME:-claude} ↗:" >&2
 		rx capture -b "$TSIDE" >&2
 		return 1
 	}
 	within 50 run_is "$HUB3" layer_state minimized || hub_refused "$HUB3" "the float is not minimized" || return 1
 	block=$(run_field "$HUB3" block_id)
-	press "$T" "$TSIDE" arrow_down || return 1
-	within 20 shows "$TSIDE" "running · float minimized" || hub_refused "$HUB3" "down selected no running minimized run" || return 1
+	[ "$(fed_run "$HUB3" | cut -d' ' -f1)" = - ] || {
+		echo "run $HUB3 is $(fed_run "$HUB3"), so AGENTS has it too" >&2
+		return 1
+	}
+	# Up from the first member goes to the last one.
+	press "$T" "$TSIDE" arrow_up || return 1
+	within 50 tfeed_selects "$block" || {
+		echo "up selected $(snap_get "$TFEED" '$s->{data}{selected}'), not the run in $block" >&2
+		return 1
+	}
 	press "$T" "$TSIDE" enter || return 1
 	within_ms 1000 run_is "$HUB3" layer_state normal || hub_refused "$HUB3" "Enter did not show the float within 1 s" || return 1
 	# Past a poll of the daemon, which sees the float's focus.
 	sleep 2.5
-	tfeed_selected && [ "$(fed_run "$HUB3" | cut -d' ' -f1)" = external ] || {
+	tfeed_selects "$block" || {
 		echo "with the float shown, selected is $(snap_get "$TFEED" '$s->{data}{selected}') and run $HUB3 is $(fed_run "$HUB3")" >&2
 		return 1
 	}
 	press "$T" "$TSIDE" enter || return 1
 	within_ms 1000 run_is "$HUB3" layer_state minimized || hub_refused "$HUB3" "a second Enter did not minimize the float within 1 s" || return 1
+	press "$T" "$TSIDE" x x || return 1
+	within 20 shows "$TSIDE" "Press x again to stop" || return 1
+	run_is "$HUB3" status running || hub_refused "$HUB3" "one x stopped the run" || return 1
 	press "$T" "$TSIDE" x x || return 1
 	within_ms 1000 run_is "$HUB3" status stopped || hub_refused "$HUB3" "x did not stop the run within 1 s" || return 1
 	run_is "$HUB3" stopped_by hub || hub_refused "$HUB3" "the run was not stopped by hub" || return 1

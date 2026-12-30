@@ -1022,7 +1022,7 @@ func TestFollowHubRuns(t *testing.T) {
 			}
 		}
 		followWait(time.Second)
-		wants("at the start", "agy-old done external | codex-1 running external minimized open | claude-1 running open")
+		wants("at the start", "agy-old done external | codex-1 running minimized open | claude-1 running open")
 		if got := f.last(); got.Runs[1].Task != "fix TOKEN=•••" || got.Members[0].Hub || !got.Members[1].Hub || got.Members[2].Name != "claude-2" {
 			t.Errorf("the task is %q, the members %+v", got.Runs[1].Task, got.Members)
 		}
@@ -1030,19 +1030,19 @@ func TestFollowHubRuns(t *testing.T) {
 		b.State = rex.PaneBlocked
 		f.tab(true, "a", a, b, p)
 		followWait(sendEvery)
-		wants("it waits for the user", "agy-old done external | codex-1 running blocked external minimized open | claude-1 running open")
+		wants("it waits for the user", "agy-old done external | codex-1 running blocked minimized open | claude-1 running open")
 		// Some agents tell a question to the user only in their files.
 		b.State = rex.PaneWorking
 		f.adapter.set(func() { f.adapter.sessions[2] = agent.Session{State: agent.Blocked} })
 		f.tab(true, "a", a, b, p)
 		followWait(pollEvery + sendEvery)
-		wants("its files say so", "agy-old done external | codex-1 running blocked external minimized open | claude-1 running open")
+		wants("its files say so", "agy-old done external | codex-1 running blocked minimized open | claude-1 running open")
 
 		// The user moves them, which nobody tells.
 		followWait(5 * time.Second)
 		api.has(rex.Layer{Kind: rex.LayerTiled, Blocks: []rex.Block{{BlockID: "b"}}}, followFloat("p", "minimized"))
 		followWait(pollEvery + sendEvery)
-		wants("moved", "agy-old done external | codex-1 running blocked docked external open | claude-1 running minimized open")
+		wants("moved", "agy-old done external | codex-1 running blocked docked open | claude-1 running minimized open")
 
 		follower.pin("p") // its float's focus wouldn't select it
 		followWait(sendEvery)
@@ -1221,11 +1221,12 @@ func TestShownRun(t *testing.T) {
 		{"a partner in a member's pane", run("p", hub.Partner, "a"), "a", in, runPlace{}, true, "open"},
 		{"another member's run", run("o", hub.Oneshot, "b"), "a", nil, runPlace{}, false, "-"},
 		{"another member's run in a pane", run("i", hub.Interactive, "b"), "a", in, runPlace{docked: true}, true, "docked open"},
-		{"docked", run("i", hub.Interactive, "a"), "a", in, runPlace{docked: true}, true, "docked external open"},
-		{"minimized", run("i", hub.Interactive, "a"), "a", in, runPlace{minimized: true}, true, "external minimized open"},
+		{"docked", run("i", hub.Interactive, "a"), "a", in, runPlace{docked: true}, true, "docked open"},
+		{"minimized", run("i", hub.Interactive, "a"), "a", in, runPlace{minimized: true}, true, "minimized open"},
+		{"a oneshot in a member's pane", run("o", hub.Oneshot, "a"), "a", in, runPlace{}, true, "external open"},
 		{"closed", run("i", hub.Interactive, "a"), "a", nil, runPlace{}, false, "external"},
-		{"blocked by Rex", run("i", hub.Interactive, "a"), "a", blocked, runPlace{}, true, "blocked external open"},
-		{"blocked by its files", run("i", hub.Interactive, "a"), "a", asks, runPlace{}, true, "blocked external open"},
+		{"blocked by Rex", run("i", hub.Interactive, "a"), "a", blocked, runPlace{}, true, "blocked open"},
+		{"blocked by its files", run("i", hub.Interactive, "a"), "a", asks, runPlace{}, true, "blocked open"},
 	} {
 		got, ok := shownRun(c.r, c.shown, c.in, c.place, c.open)
 		text := "-"

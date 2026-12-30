@@ -130,12 +130,12 @@ func TestSnapFixtures(t *testing.T) {
 		runs[string(r.Agent)+" "+string(r.Kind)] = r
 	}
 	for what, ok := range map[string]bool{
-		"five runs in AGENTS":   len(slices.DeleteFunc(slices.Clone(s.Runs), func(r sessiontab.Run) bool { return !r.External })) == 5,
+		"three runs in AGENTS":  len(slices.DeleteFunc(slices.Clone(s.Runs), func(r sessiontab.Run) bool { return !r.External })) == 3,
 		"the running codex":     runs["codex oneshot"].External && runs["codex oneshot"].Running() && runs["codex oneshot"].Output == "stub line 2",
 		"the done claude":       runs["claude oneshot"].External && runs["claude oneshot"].Answer,
 		"the failed agy":        runs["agy oneshot"].External && runs["agy oneshot"].State == hub.Failed && runs["agy oneshot"].Output != "",
-		"the docked codex":      runs["codex interactive"].External && runs["codex interactive"].Docked && runs["codex interactive"].Open,
-		"the blocked pi":        runs["pi interactive"].External && runs["pi interactive"].Blocked,
+		"the docked codex":      !runs["codex interactive"].External && runs["codex interactive"].Docked && runs["codex interactive"].Open,
+		"the blocked pi":        !runs["pi interactive"].External && runs["pi interactive"].Blocked,
 		"the partner":           runs["claude partner"].ID != "" && !runs["claude partner"].External,
 		"the docked codex last": len(s.Runs) > 0 && s.Runs[len(s.Runs)-1].Kind == hub.Interactive,
 	} {

@@ -339,8 +339,17 @@ local function run(fields)
 	return r
 end
 
+--- hub_runs with its interactive runs in AGENTS too, as while they start.
+local function all_runs()
+	local data = load("hub_runs")
+	for _, r in ipairs(data.runs) do
+		r.external = r.kind ~= "partner"
+	end
+	return data
+end
+
 function tests.hub_runs_rows()
-	local rows = draw.agents(load("hub_runs"), 120)
+	local rows = draw.agents(all_runs(), 120)
 	has(rows, "AGENTS · 3 running")
 	has(rows, "0 own · ↗ 5 external")
 	has(rows, "● 5: ↗⇄⧉ codex-2 Fix the flaky token test")
@@ -372,7 +381,7 @@ function tests.hub_runs_marks()
 end
 
 function tests.progress_row()
-	local data = load("hub_runs")
+	local data = all_runs()
 	local rows = draw.agents(data, 80)
 	local codex = rows_of(rows, "codex-running01")
 	equal(#codex, 2, "the running oneshot and its output")
@@ -384,7 +393,7 @@ function tests.progress_row()
 end
 
 function tests.selected_run_detail()
-	local data = load("hub_runs")
+	local data = all_runs()
 	local rows = box.agents(data, 80, now, nil, nil, nil, "codex-running01")
 	local codex = rows_of(rows, "codex-running01")
 	equal(#codex, 3, "the row, state · place, output")
@@ -440,7 +449,7 @@ function tests.long_run_name_fits()
 end
 
 function tests.run_ids_in_drawn_order()
-	local data = load("hub_runs")
+	local data = all_runs()
 	local ids = box.run_ids(data, now)
 	local drawn, seen = {}, {}
 	for _, row in ipairs(draw.agents(data, 40)) do
