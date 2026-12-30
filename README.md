@@ -174,11 +174,11 @@ show is left out:
 
 | Box | What it shows |
 | --- | --- |
-| MEMBERS | The tab's agents with their names, such as `claude-1`, when there are two or more: the model, the state, how full the context is, and `?2` for two open questions to it |
+| MEMBERS | The tab's agents with their names, such as `claude-1`, when there are two or more: the model, the state, how full the context is, and `?2` for two open questions to it. `↗` marks one that runs in Hub |
 | Main box | The selected agent: its model, session title, branch, effort, context and limits |
 | GATE | Claude's permission checks: allowed, by the classifier, by you, or denied |
 | PLAN | The plan file in `docs/plans/` that Claude runs, with its tasks |
-| AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline |
+| AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline. A partner or an interactive run is in MEMBERS instead while it runs |
 | OPEN | What waits for you: requests that the agent left to you, its own questions, and its unfinished tasks |
 | ROUTINES | The [routines](#routines) of the tab's repository, with their next start and last result |
 | Last turn | How long the turn took, its edits, errors and tests |
@@ -195,8 +195,8 @@ details.
 | Key | What it does |
 | --- | --- |
 | `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS, its requests in OPEN and the ROUTINES |
-| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run, answer the selected request, or open the selected routine's run |
-| `x` | Stop the selected Hub run, cancel the selected request, or delete the selected routine, which asks first. If the routine missed starts, `x` skips those |
+| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run or interactive agent, answer the selected request, or open the selected routine's run |
+| `x` | Stop the selected Hub run (twice for an interactive one in MEMBERS), cancel the selected request, or delete the selected routine, which asks first. If the routine missed starts, `x` skips those |
 | `Space`, `r` and `e` | Switch the selected routine on or off, run it now, and edit it |
 | `+` | Add a routine |
 | `[` `]` and `z` | Go to the box above or below, and fold it |
@@ -391,9 +391,11 @@ raptorpack hub run codex "Review the last commit" --wait 600
 - An **interactive** run stays until it's stopped. A **partner** stays until
   you close it, and comes back after a restart of Rex Server. Both join the
   tab's conversation.
-- The sidecar shows the runs in AGENTS, under the agent that started them.
-  `Enter` or a click shows or minimizes a run's float, and `x` stops the
-  selected one. While a run goes on, its agent is in MEMBERS too.
+- The sidecar shows a oneshot in AGENTS, under the agent that started it. An
+  interactive run or a partner is in MEMBERS, marked `↗`. An interactive one that
+  has ended moves to AGENTS.
+- `Enter` shows or minimizes the float of the selected oneshot or interactive run,
+  and `x` stops it. For an interactive one, press `x` twice.
 - `raptorpack hub` has `send`, `status`, `toggle`, `dock`, `float` and `stop`
   for the rest. The palette has **RaptorPack: Hub Run Agent** and actions to
   send to, show, stop, dock and float a run. A run that you start from the

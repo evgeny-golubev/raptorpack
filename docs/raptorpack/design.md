@@ -395,7 +395,9 @@ those beside the agent's own subagents, as a port of v3's `external_row`:
   `float closed`) and then its output, at most 2 rows in all, and its label is
   reversed.
 
-Partners are members, so they show in MEMBERS only. Docking is only a CLI and
+Partners are members, so they show in MEMBERS only. So does an interactive run while
+its agent is a member: there `Enter` toggles its float, and `x` stops it at the second
+press. Before and after that it has a row in AGENTS, or its error would show nowhere. Docking is only a CLI and
 palette verb.
 
 **A running oneshot's progress.** The daemon reads the end of `<id>.md` for a
@@ -1485,11 +1487,11 @@ Dashboard` in a split gets no sidecar, so the Dashboard's own tab has none.
 - After a restart of Rex Server our sidecars come back as blocks, and the daemon takes
   them over. Which sidecars the user had closed is forgotten.
 
-**Conversation and Hub.** Stopping a run with `x` never asks first.
+**Conversation and Hub.** Stopping a run in AGENTS with `x` never asks first. For
+one in MEMBERS the first `x` asks for a second, since a member is always selected.
 
 - MEMBERS has the agents of the tab with their names, such as `claude-1`, and `?2`
-  for two open requests to one. `⇄` marks a Hub agent, `∞` a partner, and `⧉` a docked
-  run.
+  for two open requests to one. `↗` marks one that runs in Hub.
 - CHAT has each post, and under a question what was said about each request. A
   request without an answer shows its state, or `away` while its agent isn't running.
   A thread of another tab that asks an agent here isn't in CHAT. Its request shows

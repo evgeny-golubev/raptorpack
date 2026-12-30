@@ -26,7 +26,7 @@ local sections = {
 		c.mint,
 		{
 			{ "Enter", "Go to the agent's pane, or show or hide the selected run" },
-			{ "x", "Stop the selected run" },
+			{ "x", "Stop the selected run. Press it twice for a run in MEMBERS" },
 		},
 	},
 	{

@@ -3,6 +3,13 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.8.2 — unreleased
+
+- **An agent that another one runs in Hub is no longer in two boxes.** While an
+  interactive run goes on, it's only in MEMBERS, marked `↗`. `Enter` there shows or
+  minimizes its float, and `x`, pressed twice, stops it. AGENTS keeps subagents,
+  oneshots and interactive runs that have ended.
+
 ## v2.8.1 — 2026-12-27
 
 - **Fixed: an Antigravity CLI from Homebrew wasn't recognised.** Homebrew's `agy`
