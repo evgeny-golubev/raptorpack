@@ -437,6 +437,20 @@ end
 
 local run_cli = M.run_cli
 
+--- Switches Autopilot of agent pane `block`, if any; the mark changes with the
+--- next snapshot.
+function M.switch_autopilot(self, block)
+	if not block then
+		return
+	end
+	run_cli(self, { { "question", "autopilot", "toggle", "--agent", block } }, function(ok, err)
+		if not ok then
+			-- The command's name would leave no room for the reason.
+			snap.toast(self, (err:gsub("^raptorpack question autopilot: ", "")))
+		end
+	end)
+end
+
 local function select_argv(self, agent)
 	return { "select", "--sidecar", self.id, "--agent", agent }
 end
@@ -614,21 +628,6 @@ local function stop_member(self, r)
 	else
 		snap.toast(self, ask)
 	end
-end
-
---- Switches Autopilot of the selected agent; the mark changes with the next
---- snapshot.
-local function switch_autopilot(self)
-	local m = target(self)
-	if not m then
-		return
-	end
-	run_cli(self, { { "question", "autopilot", "toggle", "--agent", m.block } }, function(ok, err)
-		if not ok then
-			-- The command's name would leave no room for the reason.
-			snap.toast(self, (err:gsub("^raptorpack question autopilot: ", "")))
-		end
-	end)
 end
 
 local function focus_index(self)
@@ -814,7 +813,9 @@ local session_keys = {
 	e = function(self)
 		press_routine(self, "e")
 	end,
-	A = switch_autopilot,
+	A = function(self)
+		M.switch_autopilot(self, (target(self) or {}).block)
+	end,
 }
 
 -- Keys the sidecar keeps on every tab, as they scroll it.

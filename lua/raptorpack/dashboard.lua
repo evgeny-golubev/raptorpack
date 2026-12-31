@@ -149,21 +149,6 @@ local function shown_agent(self)
 	end
 end
 
---- Switches Autopilot of the selected agent; the mark changes with the next
---- snapshot.
-local function switch_autopilot(self)
-	local block = shown_agent(self)
-	if not block then
-		return
-	end
-	sidecar.run_cli(self, { { "question", "autopilot", "toggle", "--agent", block } }, function(ok, err)
-		if not ok then
-			-- The command's name would leave no room for the reason.
-			snap.toast(self, (err:gsub("^raptorpack question autopilot: ", "")))
-		end
-	end)
-end
-
 -- Why an agent that reports one of these states takes no message.
 local refusals = { blocked = "needs you", error = "has failed", working = "is working" }
 
@@ -396,7 +381,9 @@ local own_keys = {
 	end,
 	m = write_message,
 	a = toggle_scope,
-	A = switch_autopilot,
+	A = function(self)
+		sidecar.switch_autopilot(self, shown_agent(self))
+	end,
 	[","] = toggle_settings,
 	q = function(self)
 		run_cli(self, { "dashboard", "close", "--block", self.id })
