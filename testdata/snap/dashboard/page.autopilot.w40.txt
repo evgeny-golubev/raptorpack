@@ -1,0 +1,60 @@
+ Agents  Routines    All sessions · a  ⚙
+
+◷ 09:30  All sessions
+
+╭ TABS ───────────────────────────── 3 ╮
+│ work                                 │
+│ ▸ ● api                            3 │
+│   ✕ docs                           2 │
+│ home                                 │
+│   ● site                           2 │
+╰──────────────────────────────────────╯
+
+╭ ROUTINES ───────────────── 8 · + add ╮
+│ ● API docs          by hand  running │
+│ ● Changelog     today 17:00  skipped │
+│ ○ Dependencies    new, from claude-1 │
+│ ● Flaky tests    Mon 28 Dec 06:00  ✕ │
+│ ● Nightly review   tomorrow 07:00  ✓ │
+│ ● Release check    tomorrow 08:15  ? │
+│ ● Spelling            tomorrow 09:00 │
+│ ● Triage    tomorrow 09:00  ! missed │
+╰──────────────────────────────────────╯
+
+╭ ▸ claude-1 · … ─ AUTO ● needs you ?1 ╮
+│ ? Keep the old login links worki… +1 │
+│   autopilot · Yes; Until the next    │
+│   major release in 8s                │
+╰──────────────────────────────────────╯
+╭ codex-1 ⇄ · Review… ─ ● working · 3m ╮
+│ Working                              │
+│ codex                          ctx - │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+╭ claude-2 · Relea… ─ AUTO ○ idle · 3h ╮
+│ Waiting for a prompt                 │
+│ Opus 4.7            ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+
+╭ CHAT ────────────────────────────────╮
+│ ● you → all  Keep main green t 09:10 │
+│ ● you → claude-2  Are the rele 09:15 │
+│   ↳ claude-2  Yes, only the lo 09:16 │
+│ ● you → claude-1  When will th 09:25 │
+│   ↳ claude-1           pending 09:25 │
+╰──────────────────────────────────────╯
+
+╭ LAST ACTIVITY ─── 1 running · 5 runs ╮
+│ 09:26 ● work · Fix the lo… needs you │
+│ 09:24 ● home · Publish th… needs you │
+│ 09:00 ✓ work · Write a guide fo… 18m │
+│ 08:45 ✓ home · Dark theme › Try … 5m │
+│ 08:40 ✓ work · Fix the login › … 12m │
+╰──────────────────────────────────────╯
+
+
+
+
+
+↑↓ tab · Enter answer · o go · [ ] box

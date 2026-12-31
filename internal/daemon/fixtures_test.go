@@ -199,14 +199,16 @@ func TestSnapFixtures(t *testing.T) {
 	snapFixture(t, filepath.Join(folder, dashboardName+".json"), got)
 	checkDashboardFixture(t, dir)
 
-	data, err = json.Marshal(dashboardAsking(board))
-	uiMust(t, err)
-	dir = t.TempDir()
-	w, err = snap.New(dir, func() time.Time { return clock })
-	uiMust(t, err, w.Write(dashboardName, dashboardKind, data))
-	got, err = os.ReadFile(filepath.Join(dir, dashboardName+".json"))
-	uiMust(t, err)
-	snapFixture(t, filepath.Join(folder, dashboardName+"_question.json"), got)
+	for name, s := range map[string]dashboard.Snapshot{"question": dashboardAsking(board), "autopilot": dashboardOnAutopilot(board)} {
+		data, err = json.Marshal(s)
+		uiMust(t, err)
+		dir = t.TempDir()
+		w, err = snap.New(dir, func() time.Time { return clock })
+		uiMust(t, err, w.Write(dashboardName, dashboardKind, data))
+		got, err = os.ReadFile(filepath.Join(dir, dashboardName+".json"))
+		uiMust(t, err)
+		snapFixture(t, filepath.Join(folder, dashboardName+"_"+name+".json"), got)
+	}
 
 	names := map[string]string{}
 	for _, window := range []string{"window:1", "tab-2.a_b", "w/../x", "tab 1", "é"} {
@@ -900,6 +902,17 @@ func dashboardAsking(s dashboard.Snapshot) dashboard.Snapshot {
 	a := &s.Agents[0]
 	a.State, a.Msg = rex.PaneBlocked, ""
 	a.Ask = sessiontab.NewAsk("0123456789abcdef0123456789abcdef", []string{"Keep the old login links working?", "For how long?"})
+	return s
+}
+
+// dashboardOnAutopilot is dashboardAsking with 8 seconds left on Autopilot's clock, and
+// block:3 on Autopilot without a question.
+func dashboardOnAutopilot(s dashboard.Snapshot) dashboard.Snapshot {
+	s = dashboardAsking(s)
+	s.Agents[0].Autopilot = true
+	s.Agents[0].Ask.SetClock(time.Unix(goldenClock+8, 0), "Yes; Until the next major release")
+	i := slices.IndexFunc(s.Agents, func(a dashboard.Agent) bool { return a.BlockID == "block:3" })
+	s.Agents[i].Autopilot = true
 	return s
 }
 

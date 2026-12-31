@@ -42,4 +42,4 @@
 │   ↳ claude-2  Yes, only the login fix is missing                       09:16 │
 │ ● you → claude-1  When will the login fix land?                        09:25 │
 │   ↳ claude-1                                                   pending 09:25 │
-↑↓ tab · Enter go · [ ] box · ←→ agent · z fold · Tab page · q close · a scope
+↑↓ tab · Enter go · [ ] box · ←→ agent · A auto · Tab page · q close · z fold

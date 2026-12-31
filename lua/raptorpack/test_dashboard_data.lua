@@ -195,6 +195,20 @@ for i = 2, 4 do
 	equal(held[i].ask, nil, "no question in " .. held[i].block_id)
 end
 
+-- Autopilot, with and without a clock.
+local auto = D.rows({
+	agents = {
+		{ block_id = "a", autopilot = true, ask = { id = "q1", text = "Which?", ends = now + 8, answer = "Red" } },
+		{ block_id = "b", autopilot = true, ask = { id = "q2", text = "Which?" } },
+		{ block_id = "c" },
+	},
+})
+equal(auto[1].autopilot, true, "on Autopilot")
+equal(auto[1].ask.ends - now .. " " .. auto[1].ask.answer, "8 Red", "its clock")
+equal(auto[2].autopilot, true, "on without a clock")
+equal(auto[2].ask.ends or auto[2].ask.answer, nil, "no clock")
+equal(auto[3].autopilot, nil, "not on Autopilot")
+
 -- An empty snapshot.
 for _, empty in ipairs({ {}, { agents = {}, runs_read = true } }) do
 	local none = D.rows(empty)

@@ -243,6 +243,85 @@ function tests.ask()
 	end
 end
 
+function tests.auto_mark()
+	local r = { agent = "claude", name = "claude-1", title = "Fix the login", block_id = "b", state = "blocked" }
+	r.asked, r.updated = 1, now - 720
+	has(card(r, 60), "AUTO", false)
+	r.autopilot = true
+	local drawn = card(r, 60)
+	has({ drawn[1] }, "Fix the login ─")
+	has({ drawn[1] }, " AUTO ● needs you ?1 · 12m ╮")
+	for _, s in ipairs(drawn[1]) do
+		if s[1] == "AUTO" then
+			equal(s[2].fg, M.theme.auto[2].fg, "its colour")
+		end
+	end
+	for w = f.box_min + 1, 40 do
+		has({ card(r, w, { selected = "b" })[1] }, "▸ claude-1")
+		has({ card(r, w, { selected = "b" })[1] }, " AUTO ● needs you ?1 ╮")
+	end
+	r.title = nil
+	has({ card(r, 35)[1] }, "claude-1    AUTO ● needs you ?1 · 12m", false)
+	has({ card(r, 35)[1] }, "claude-1")
+	has({ card(r, 35)[1] }, " AUTO")
+	has({ card(r, 24)[1] }, "claude-1            AUTO")
+end
+
+function tests.auto_mark_of_two_cards()
+	local two = D.rows({
+		agents = {
+			{ agent = "claude", block_id = "a", state = "idle", autopilot = true },
+			{ agent = "claude", block_id = "b", state = "idle", autopilot = true },
+		},
+	})
+	local top = C.cards(two, { 1, 2 }, 2 * C.card_min + 1, { now = now })[1]
+	local at = text(top):find("AUTO", 1, true)
+	local x = rex.text.width(text(top):sub(1, at - 1)) + 1
+	equal(f.id_at(top, x), "agent:a", "a click on the first one's mark")
+	equal(f.id_at(top, x + C.card_min + 1), "agent:b", "and on the second one's")
+end
+
+function tests.countdown()
+	local r = { agent = "claude", state = "blocked", block_id = "b", autopilot = true, folder = "/src/app" }
+	r.ask = { id = "q1", text = "Which color?", count = 1 }
+	has(card(r, 60), "autopilot ·", false)
+	r.ask.ends, r.ask.answer = now + 8, "Red"
+	local drawn = card(r, 60)
+	has({ drawn[2] }, "│ ? Which color?  ")
+	has({ drawn[3] }, "│   autopilot · Red in 8s  ")
+	has({ drawn[4] }, "⌂ /src/app")
+	r.ask.ends = now
+	has(card(r, 60), "│   autopilot · Red now  ")
+
+	r.ask.answer = "Yes; Until the next major release"
+	for _, left in ipairs({ 0, 157 }) do
+		r.ask.ends = now + left
+		drawn = card(r, 40)
+		has({ drawn[3] }, "│   autopilot · Yes; Until the next")
+		has({ drawn[4] }, left == 0 and "│   major release now  " or "│   major release in 2m37s  ")
+	end
+	for _, answer in ipairs({ string.rep("Yes, ", 24), string.rep("y", 120), string.rep("é", 120) }) do
+		r.ask.answer = answer
+		drawn = card(r, 40)
+		has({ drawn[3] }, "│   autopilot ·")
+		has({ drawn[4] }, "…")
+		has({ drawn[4] }, " in 2m37s │")
+	end
+	for n = 1, 120 do
+		r.ask.answer = string.rep("yes no ", 20):sub(1, n)
+		for w = 1, 60 do
+			drawn = card(r, w)
+			equal(#drawn, #card({ agent = "claude" }, w), "as tall as other cards")
+			for _, row in ipairs(drawn) do
+				equal(rex.text.width(text(row)), w, "a row's width")
+			end
+			if w >= f.box_min then
+				has(drawn, "2m37s")
+			end
+		end
+	end
+end
+
 function tests.states()
 	for _, case in ipairs({
 		{ "blocked", "● needs you", "red" },

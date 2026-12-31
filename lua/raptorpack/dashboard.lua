@@ -24,6 +24,8 @@ M.flavor = "dev.raptorpack.dashboard"
 M.POLL = 1 / snap.POLLS_PER_SECOND
 -- Seconds between redraws for the ages and running times.
 M.TICK = 3
+-- And while a card shown counts down Autopilot's clock.
+M.COUNTDOWN = 1
 
 local wheel_rows = 3
 
@@ -64,6 +66,23 @@ local function poll(self)
 	end
 end
 
+--- Redraws every `delay` seconds from now on.
+local function tick_every(self, delay)
+	if self.cache.tick == delay then
+		return
+	end
+	if self.cache.ticker then
+		self.cache.ticker:stop()
+	end
+	self.cache.tick = delay
+	self.cache.ticker = rex.every(delay, function()
+		if not self.state.own_session then
+			find_session(self)
+		end
+		self:redraw()
+	end)
+end
+
 local function start(self)
 	self.cache.started = true
 	self.cache.stale = false
@@ -73,12 +92,7 @@ local function start(self)
 	self.cache.poller = rex.every(M.POLL, function()
 		poll(self)
 	end)
-	self.cache.ticker = rex.every(M.TICK, function()
-		if not self.state.own_session then
-			find_session(self)
-		end
-		self:redraw()
-	end)
+	tick_every(self, M.TICK)
 end
 
 local function banner(self)
@@ -124,6 +138,30 @@ local function open_agent(self, block)
 	else
 		go(self, block)
 	end
+end
+
+--- The block id of the agent selected on the Agents page, or nil: the settings
+--- and the Routines page show no agent.
+local function shown_agent(self)
+	if #(self.cache.boxes or {}) > 0 then
+		local _, _, at = page.reselect(self.state, data(self))
+		return at and self.state.selected
+	end
+end
+
+--- Switches Autopilot of the selected agent; the mark changes with the next
+--- snapshot.
+local function switch_autopilot(self)
+	local block = shown_agent(self)
+	if not block then
+		return
+	end
+	sidecar.run_cli(self, { { "question", "autopilot", "toggle", "--agent", block } }, function(ok, err)
+		if not ok then
+			-- The command's name would leave no room for the reason.
+			snap.toast(self, (err:gsub("^raptorpack question autopilot: ", "")))
+		end
+	end)
 end
 
 -- Why an agent that reports one of these states takes no message.
@@ -339,12 +377,9 @@ local own_keys = {
 		end
 	end,
 	o = function(self)
-		-- The settings and the Routines page show no agent.
-		if #(self.cache.boxes or {}) > 0 then
-			local _, _, at = page.reselect(self.state, data(self))
-			if at then
-				go(self, self.state.selected)
-			end
+		local block = shown_agent(self)
+		if block then
+			go(self, block)
 		end
 	end,
 	r = function(self)
@@ -361,6 +396,7 @@ local own_keys = {
 	end,
 	m = write_message,
 	a = toggle_scope,
+	A = switch_autopilot,
 	[","] = toggle_settings,
 	q = function(self)
 		run_cli(self, { "dashboard", "close", "--block", self.id })
@@ -474,6 +510,7 @@ local bindable = {
 	{ "+", "Add Routine" },
 	{ "m", "Message to Agent" },
 	{ "a", "All Sessions or This One" },
+	{ "A", "Switch Autopilot" },
 	{ "q", "Close Dashboard" },
 	{ ",", "Settings" },
 	{ "escape", "Close Settings or Dashboard" },
@@ -576,6 +613,7 @@ M.type = {
 		local notices = view.notices(frame.width, banner(self), toast and toast.text)
 		local rows = page.rows(data(self), st, self.cache, frame.width, frame.height, notices)
 		self.cache.lines = rows
+		tick_every(self, self.cache.counting and M.COUNTDOWN or M.TICK)
 		for y, row in ipairs(rows) do
 			format.print_row(frame, y, row)
 		end

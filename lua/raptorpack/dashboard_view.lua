@@ -24,6 +24,7 @@
 --                (dashboard_routines)
 --   settings     settings_page's `page` while that shows in place of the boxes
 --   posts        the posts of CHAT that can be selected, nil while it is folded
+--   counting     true while a card shown counts down Autopilot's clock
 --   boxes        the boxes shown, in the order of `[` and `]`: { id, rows }
 --   reveal       the id of the box to keep in view, else the selected card is
 --   scroll, page the page's rows above the first shown, and how many show
@@ -225,11 +226,12 @@ local function footer(data, st, cache, agent, cols)
 	add(boxes and agent.ask, "o go")
 	add(boxes, "[ ] box")
 	add(boxes, "←→ agent")
-	add(boxes, (st.folded or {})[st.focus] and "z unfold" or "z fold")
+	add(boxes and agent.agent == "claude", "A auto")
 	add(#posts > 0, "PgUp PgDn scroll")
 	add(true, "Tab page")
 	add(true, "q close")
 	add(boxes and (agent.own_state == "idle" or agent.own_state == "done"), "m message")
+	add(boxes, (st.folded or {})[st.focus] and "z unfold" or "z fold")
 	add(true, "a scope")
 	while #keys > 1 and rex.text.width(table.concat(keys, " · ")) > cols do
 		table.remove(keys)
@@ -255,6 +257,9 @@ local function details(data, st, cache, rows, tab, cols, height)
 		cache.chat_tab, cache.chat = tab.id, { no_link = true }
 	end
 	cache.activity = cache.activity or {}
+	for _, i in ipairs(tab.rows) do
+		cache.counting = cache.counting or (rows[i].ask or {}).ends ~= nil
+	end
 	local now = view.clock()
 	local out =
 		cards.cards(rows, tab.rows, cols, { all = st.all, now = now, home = cache.home, selected = st.selected })
@@ -328,7 +333,7 @@ function M.rows(data, st, cache, cols, height, notices)
 	-- Without the bar, the header, an empty row under each and the footer.
 	cache.page = math.max(1, height - 5 - #notices)
 	local rows, tabs, selected, tab = {}, {}, nil, nil
-	cache.boxes, cache.posts = {}, nil
+	cache.boxes, cache.posts, cache.counting = {}, nil, false
 	local lines, kept
 	if data then
 		rows, tabs, selected, tab = M.reselect(st, data)

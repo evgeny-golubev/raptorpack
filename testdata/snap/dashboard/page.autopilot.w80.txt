@@ -1,0 +1,45 @@
+ Agents  Routines                                            All sessions · a  ⚙
+
+◷ 09:30  All sessions                                                 1–40 of 46
+
+╭ TABS ───────────────────────────────────────────────────────────────────── 3 ╮
+│ work                                                                         │
+│ ▸ ● api                                                                    3 │
+│   ✕ docs                                                                   2 │
+│ home                                                                         │
+│   ● site                                                                   2 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ ROUTINES ───────────────────────────────────────────────────────── 8 · + add ╮
+│ ● API docs                                                  by hand  running │
+│ ● Changelog                                             today 17:00  skipped │
+│ ○ Dependencies                                       off  new, from claude-1 │
+│ ● Flaky tests                                     Mon 28 Dec 06:00  ✕ failed │
+│ ● Nightly review                                           tomorrow 07:00  ✓ │
+│ ● Release check                                    tomorrow 08:15  needs you │
+│ ● Spelling                                                    tomorrow 09:00 │
+│ ● Triage                                            tomorrow 09:00  ! missed │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ ▸ claude-1 · Fix the login ──────────────────────── AUTO ● needs you ?1 · 1m ╮
+│ ? Keep the old login links working? +1                                       │
+│   autopilot · Yes; Until the next major release in 8s                        │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ codex-1 ⇄ · Review the login change ───────────────────────── ● working · 3m ╮
+│ Working                                                                      │
+│ codex                                                                  ctx - │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ claude-2 · Release notes ────────────────────────────────── AUTO ○ idle · 3h ╮
+│ Waiting for a prompt                                                         │
+│ Opus 4.7                                                    ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ CHAT ────────────────────────────────────────────────────────────────────────╮
+│ ● you → claude-2  Are the release notes ready?                         09:15 │
+│   ↳ claude-2  Yes, only the login fix is missing                       09:16 │
+│ ● you → claude-1  When will the login fix land?                        09:25 │
+│   ↳ claude-1                                                   pending 09:25 │
+↑↓ tab · Enter answer · o go · [ ] box · ←→ agent · A auto · Tab page · q close

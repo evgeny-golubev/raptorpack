@@ -44,7 +44,14 @@ local function row(a)
 		own_state = theme.state({ state = a.state }), -- without the open requests to it
 		asked = a.asked,
 		asks = a.asks,
-		ask = ask and { id = ask.id, text = M.clean(ask.text), count = ask.count },
+		autopilot = a.autopilot,
+		ask = ask and {
+			id = ask.id,
+			text = M.clean(ask.text),
+			count = ask.count,
+			ends = ask.ends,
+			answer = ask.answer,
+		},
 		msg = M.clean(a.msg),
 		updated = a.updated,
 		model = M.clean(a.model),

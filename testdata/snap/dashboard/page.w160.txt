@@ -42,4 +42,4 @@
 
 
 
-↑↓ tab · Enter go · [ ] box · ←→ agent · z fold · Tab page · q close · a scope
+↑↓ tab · Enter go · [ ] box · ←→ agent · A auto · Tab page · q close · z fold · a scope

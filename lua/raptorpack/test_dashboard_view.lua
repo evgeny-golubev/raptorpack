@@ -84,6 +84,7 @@ end
 
 local data = rex.json.decode(assert(read(snap_dir .. "dashboard.json"))).data
 local question = rex.json.decode(assert(read(snap_dir .. "dashboard_question.json"))).data
+local autopilot = rex.json.decode(assert(read(snap_dir .. "dashboard_autopilot.json"))).data
 
 local function state(fields)
 	local st = { all = true, own_session = "session:2", want = data.start_tab, focus = "tabs" }
@@ -125,6 +126,10 @@ function tests.goldens()
 		{ 120, 45, "page.question.w120", nil, nil, nil, question },
 		{ 80, 45, "page.question.w80", nil, nil, nil, question },
 		{ 40, 60, "page.question.w40", nil, nil, nil, question },
+		{ 160, 45, "page.autopilot.w160", nil, nil, nil, autopilot },
+		{ 120, 45, "page.autopilot.w120", nil, nil, nil, autopilot },
+		{ 80, 45, "page.autopilot.w80", nil, nil, nil, autopilot },
+		{ 40, 60, "page.autopilot.w40", nil, nil, nil, autopilot },
 		{ 120, 45, "page.folded.w120", every },
 		{ 120, 45, "page.settings.w120", nil, { settings = { row = 1 } } },
 		{ 40, 45, "page.settings.w40", nil, { settings = { row = 1 } } },
@@ -349,16 +354,21 @@ function tests.footer_names_the_keys_that_work()
 		return text(out[#out])
 	end
 	local tabs_keys = "↑↓ tab · Enter go · [ ] box · ←→ agent"
-	equal(footer(state(), 80), tabs_keys .. " · z fold · Tab page · q close · a scope", "TABS at 80")
+	equal(footer(state(), 80), tabs_keys .. " · A auto · Tab page · q close · z fold", "TABS at 80")
+	equal(
+		footer(state({ selected = "block:2", want = false }), 80),
+		tabs_keys .. " · Tab page · q close · z fold · a scope",
+		"no A for codex"
+	)
 	equal(footer(state(), 40), tabs_keys, "TABS at 40")
 	local st, cache = state({ focus = "chat" }), {}
-	local chat_keys = "↑↓ message · Enter go · [ ] box · ←→ agent · z fold · PgUp PgDn scroll"
-	equal(footer(st, 120, nil, cache), chat_keys .. " · Tab page · q close · a scope", "CHAT")
+	local chat_keys = "↑↓ message · Enter go · [ ] box · ←→ agent · A auto · PgUp PgDn scroll"
+	equal(footer(st, 120, nil, cache), chat_keys .. " · Tab page · q close · z fold · a scope", "CHAT")
 	cache.chat.selected = 3
 	equal(footer(st, 80, nil, cache), chat_keys:gsub("go", "open"), "a message at 80")
 	equal(footer(st, 40, nil, cache), "↑↓ message · Enter open · [ ] box", "a message at 40")
 	st.folded = { chat = true }
-	local rest = " · [ ] box · ←→ agent · z unfold · Tab page · q close · a scope"
+	local rest = " · [ ] box · ←→ agent · A auto · Tab page · q close · z unfold · a scope"
 	equal(footer(st, 80, nil, cache), "Enter go" .. rest, "folded")
 	equal(
 		footer(state({ focus = "activity", folded = { routines = true } }), 80),
@@ -367,12 +377,12 @@ function tests.footer_names_the_keys_that_work()
 	)
 	for _, id in ipairs({ "block:3", "block:4" }) do
 		local keys = footer(state({ selected = id, want = false }), 80)
-		equal(keys, tabs_keys .. " · z fold · Tab page · q close · m message", "an idle and a done agent")
+		equal(keys, tabs_keys .. " · A auto · Tab page · q close · m message", "an idle and a done agent")
 	end
 	local answer_keys = "Enter answer · o go · [ ] box · ←→ agent"
 	equal(
 		footer(state(), 80, question),
-		"↑↓ tab · " .. answer_keys .. " · z fold · Tab page · q close",
+		"↑↓ tab · " .. answer_keys .. " · A auto · Tab page · q close",
 		"a question"
 	)
 	equal(footer(state({ selected = "block:2", want = false }), 40, question), tabs_keys, "another agent")
@@ -383,7 +393,7 @@ function tests.footer_names_the_keys_that_work()
 	equal(footer(state(), 80, { runs_read = true }), "Tab page · q close · a scope", "no agents")
 
 	st, cache = state({ focus = "routines" }), {}
-	local routine_keys = " · [ ] box · ←→ agent · z fold · Tab page · q close · a scope"
+	local routine_keys = " · [ ] box · ←→ agent · A auto · Tab page · q close · z fold · a scope"
 	equal(footer(st, 100, nil, cache), "↑↓ routine · Enter go" .. routine_keys, "no routine selected")
 	cache.routine = "Triage"
 	equal(
@@ -396,6 +406,20 @@ function tests.footer_names_the_keys_that_work()
 	st.folded = { routines = true }
 	equal(footer(st, 100, nil, cache):find("routine", 1, true), nil, "folded")
 	equal(footer(state(), 100, { runs_read = true, agents = data.agents }):find("+", 1, true), nil, "no routines")
+end
+
+function tests.counting_only_while_a_card_shown_has_a_clock()
+	local function counting(d, st, cache)
+		cache = cache or {}
+		page(d, st, 120, 45, cache)
+		return cache.counting
+	end
+	equal(counting(autopilot, state()), true, "a clock")
+	equal(counting(question, state()), false, "a question without one")
+	equal(counting(autopilot, state({ want = false, selected = "block:6" })), false, "on another tab")
+	equal(counting(autopilot, state({ page = "routines" })), false, "on the Routines page")
+	equal(counting(autopilot, state(), { settings = { row = 1 } }), false, "in the settings")
+	equal(counting(nil, state()), false, "before the first snapshot")
 end
 
 function tests.routines_box()

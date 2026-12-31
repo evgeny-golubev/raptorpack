@@ -389,9 +389,9 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 15
 
-- [ ] `A`, `AUTO` and the countdown on the cards, as in the sidecar
-- [ ] write tests for the key, the mark, the countdown and the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] `A`, `AUTO` and the countdown on the cards, as in the sidecar
+- [x] write tests for the key, the mark, the countdown and the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 17: Read STAGE and RESULT lines
 

@@ -3,6 +3,7 @@
 -- dashboard_view.lua.
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
+local agents_open = require("extensions.raptorpack.box_agents_open")
 
 local M = {}
 
@@ -52,16 +53,26 @@ local function title(r)
 	return about and name .. " · " .. about or name
 end
 
-local function badge(r, now)
+--- The right end of a card's title, w cells wide with `left` before it.
+local function badge(r, now, w, left)
 	local out = { theme.badge(r.state, r.agent, r.asks) }
 	if (r.asked or 0) > 0 then
 		out[2] = { " ?" .. r.asked, c.yellow }
 	end
 	local age = (r.updated or 0) > 0 and M.age(now - r.updated) or ""
-	if age ~= "" then
-		out[#out + 1] = { " · " .. age, dim }
+	local aged = age ~= "" and f.concat(out, { { " · " .. age, dim } }) or out
+	if not r.autopilot then
+		return aged
 	end
-	return out
+	-- AUTO takes the age's place before it cuts the agent's name, and in a
+	-- narrow heading the state's.
+	local auto = { theme.auto, { " " } }
+	if w < f.box_min then
+		local room = w - 1 - rex.text.width(left)
+		return f.width(auto) + f.width(aged) <= room and f.concat(auto, aged) or { theme.auto }
+	end
+	local room = w - 8 - rex.text.width("▸ " .. M.agent_name(r))
+	return f.concat(auto, f.width(auto) + f.width(aged) <= room and aged or out)
 end
 
 --- The held question of an agent, with how many more come with it.
@@ -69,6 +80,29 @@ local function question(ask, n)
 	local more = (tonumber(ask.count) or 1) - 1
 	local rest = more > 0 and " +" .. more or ""
 	return f.concat({ { "? ", c.yellow } }, f.fit({ { ask.text } }, n - 2 - #rest), { { rest } })
+end
+
+--- What Autopilot answers and when, on at most two rows, or none without a
+--- clock. A longer answer is cut, not the time.
+local function countdown(r, n, now)
+	local text = r.ask and agents_open.countdown(r.ask, now)
+	if not text then
+		return {}
+	end
+	local indent = { { "  " } }
+	local rows = f.wrap(text, n, indent, indent)
+	if #rows > 2 then
+		local time = text:match("in %S+$") or "now"
+		local answer = f.wrap(text:sub(1, -#time - 2), n, indent, indent)
+		local last = f.concat(answer[2] or {}, answer[3] and { { " …" } } or {})
+		rows = { answer[1], f.spread(last, { { time } }, n, true) }
+	end
+	for _, row in ipairs(rows) do
+		for _, s in ipairs(row) do
+			s[2] = theme.auto[2]
+		end
+	end
+	return rows
 end
 
 local function doing(r, n)
@@ -115,14 +149,17 @@ function M.card(r, w, o)
 	local th = theme.of(r.agent)
 	local accent = { fg = th.accent }
 	local mark = r.block_id ~= nil and r.block_id == o.selected and "▸ " or ""
-	local rows = f.top_section(w, accent, mark .. title(r), badge(r, o.now), function(n)
-		return { doing(r, n), model(r, th, n), place(r, th, o.all, n, o.home) }
+	local heading = mark .. title(r)
+	local rows = f.top_section(w, accent, heading, badge(r, o.now, w, heading), function(n)
+		local body = { doing(r, n), model(r, th, n), place(r, th, o.all, n, o.home) }
+		-- In place of the rows below the question, so that all cards are as tall.
+		for i, row in ipairs(countdown(r, n, o.now)) do
+			body[i + 1] = row
+		end
+		return body
 	end)
 	for i, row in ipairs(rows) do
-		rows[i] = f.pad(row, w)
-		for _, s in ipairs(rows[i]) do
-			s.id = M.agent_prefix .. tostring(r.block_id)
-		end
+		rows[i] = f.with_id(f.pad(row, w), M.agent_prefix .. tostring(r.block_id))
 	end
 	return rows
 end

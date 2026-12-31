@@ -88,7 +88,7 @@ end
 -- Rex draws a block again after each call of a self:every timer, but not of a
 -- rex.every one.
 local function timer(delay, fn)
-	local h = { fn = fn }
+	local h = { fn = fn, delay = delay }
 	function h.stop()
 		h.stopped = true
 	end
@@ -137,7 +137,7 @@ local function load()
 			equal(type(a), "string", "argv " .. i)
 		end
 		st.runs[#st.runs + 1] = table.concat(argv, " ") .. " timeout=" .. tostring((opts or {}).timeout)
-		return st.ok, "the agent is gone"
+		return st.ok, st.err or "the agent is gone"
 	end
 end
 
@@ -971,6 +971,91 @@ function tests.o_goes_to_the_agent()
 	equal(#st.runs, 3, "not where no agent shows")
 end
 
+function tests.autopilot_key_switches_the_selected_agent()
+	local b = ready()
+	has(draw(b), "←→ agent · A auto")
+	press(b, "A")
+	equal(st.runs[1], "question autopilot toggle --agent block:1 timeout=5", "the selected agent")
+	equal(b.cache.toast, nil, "nothing to say")
+	equal(b.state.all, true, "the scope stays")
+	press(b, "]", "]", "down", "A")
+	equal(st.runs[2], st.runs[1], "from CHAT too")
+	press(b, "right")
+	equal(draw(b):find("A auto", 1, true), nil, "no key for codex")
+	local reason = "only Claude can be on Autopilot, and this agent is codex"
+	st.ok, st.err = false, "raptorpack question autopilot: " .. reason
+	press(b, "A")
+	equal(st.runs[3], "question autopilot toggle --agent block:2 timeout=5", "the next one")
+	has(draw(b, 80), "\n! " .. reason .. "\n")
+	has(draw(b, 40), "\n! only Claude can be on Autopilot")
+	equal(#st.runs, 3, "one call each")
+end
+
+function tests.autopilot_key_only_where_agents_show()
+	local b = ready()
+	press(b, ",", "A", ",", "tab", "A")
+	equal(b.state.page, "routines", "on the Routines page")
+	b = ready()
+	function b.input()
+		return nil
+	end
+	press(b, "right", "m", "]", "down")
+	publish(11, 101, function(e)
+		e.data.agents = {}
+	end)
+	poll()
+	press(b, "A")
+	load()
+	b = block()
+	draw(b)
+	press(b, "A")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.autopilot_counts_down_each_second()
+	local b = ready()
+	local slow = st.ticker
+	equal(slow.delay, dashboard.TICK, "slow without a clock")
+	local function clocked(seq, ends)
+		publish(seq, seq, function(e)
+			local a = e.data.agents[1]
+			a.state, a.autopilot = "blocked", true
+			a.ask = { id = "q1", text = "Which color?", count = 1, ends = ends, answer = ends and "Red" }
+		end)
+		poll()
+		return draw(b)
+	end
+	has(clocked(11, 1798018208), "autopilot · Red in 8s")
+	equal(slow.stopped, true, "one ticker")
+	local fast = st.ticker
+	equal(fast.delay, 1, "once a second")
+	has(clocked(12, 1798018208), "in 8s")
+	equal(st.ticker, fast, "the same one after a snapshot")
+	local ok, err = pcall(function()
+		for seconds, want in pairs({ [1] = "Red in 7s", [8] = "Red now", [10] = "Red now" }) do
+			env.RAPTORPACK_TEST_CLOCK = tostring(1798018200 + seconds)
+			local redraws = b.redraws
+			fast.fn()
+			equal(b.redraws, redraws + 1, "a redraw")
+			has(draw(b), "autopilot · " .. want)
+		end
+	end)
+	env.RAPTORPACK_TEST_CLOCK = "1798018200"
+	assert(ok, err)
+	press(b, "tab")
+	equal(st.ticker.delay, dashboard.TICK, "slow on the other page")
+	press(b, "tab")
+	equal(st.ticker.delay, 1, "and back")
+	fast = st.ticker
+	local out = clocked(13)
+	equal(out:find("autopilot ·", 1, true), nil, "the clock stopped")
+	has(out, "? Which color?")
+	equal(fast.stopped, true, "the fast one stops")
+	equal(st.ticker.delay, dashboard.TICK, "slow again")
+	st.def.close(b)
+	equal(st.ticker.stopped, true, "closed")
+end
+
 function tests.enter_without_agents_does_nothing()
 	load()
 	local b = block()
@@ -1152,6 +1237,7 @@ function tests.press_method_runs_the_keys()
 		"down",
 		"enter",
 		"o",
+		"A",
 		"m",
 		"tab",
 		"shift+tab",
