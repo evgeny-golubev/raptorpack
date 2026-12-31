@@ -33,6 +33,7 @@ local modules = {
 	"routine_steps",
 	"prompt_steps",
 	"routine_form",
+	"question_form",
 	"resume",
 	"version",
 }
@@ -116,7 +117,7 @@ function tests.registers_and_ensures_once()
 	local st = load()
 	equal(
 		table.concat(st.types, " "),
-		"dev.raptorpack.sidecar dev.raptorpack.dashboard dev.raptorpack.pond dev.raptorpack.routine",
+		"dev.raptorpack.sidecar dev.raptorpack.dashboard dev.raptorpack.pond dev.raptorpack.routine dev.raptorpack.question",
 		"block types"
 	)
 	equal(#st.started, 1, "exec.start calls")

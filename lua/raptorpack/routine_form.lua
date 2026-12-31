@@ -47,7 +47,7 @@ local function by_steps(st)
 end
 
 --- Runs `task` while the float takes no other answers.
-local function busy(self, task)
+function M.busy(self, task)
 	local cache = self.cache
 	if cache.busy then
 		return
@@ -67,6 +67,8 @@ local function busy(self, task)
 	end)
 end
 
+local busy = M.busy
+
 --- Does `typed` now, or once the answer that is checked is in. Only a step's
 --- keys wait: in a list the item they were for can be gone.
 local function in_turn(self, typed)
@@ -78,18 +80,23 @@ local function in_turn(self, typed)
 	end
 end
 
+--- The first line of what `raptorpack` said, without the command's name.
+function M.reason(err)
+	local line = tostring(err):match("[^\n]+") or "it failed"
+	return line:match("^raptorpack %l+ %l+: (.+)$") or line
+end
+
 --- Runs `raptorpack argv...`; false and state.why when it failed.
 local function call(self, argv)
 	local ok, err = cli.run(argv, { timeout = argv[1] == "prompts" and cli.TIMEOUT or cli.TALK_TIMEOUT })
 	if not ok then
-		local line = tostring(err):match("[^\n]+") or "it failed"
-		self.state.why = line:match("^raptorpack %l+ %l+: (.+)$") or line
+		self.state.why = M.reason(err)
 	end
 	return ok
 end
 
 --- Closes the float. Rex would give its focus to any pane of the tab.
-local function leave(self)
+function M.leave(self)
 	if self.cache.closed then
 		return
 	end
@@ -106,6 +113,8 @@ local function leave(self)
 		self:close()
 	end)
 end
+
+local leave = M.leave
 
 -- Steps -------------------------------------------------------------------
 
@@ -642,6 +651,17 @@ local function draw_field(frame, y, row, field)
 	end
 end
 
+--- Prints the rows, with the text field in its place, and keeps them for the clicks.
+function M.print(self, frame, rows)
+	self.cache.lines = rows
+	for y, row in ipairs(rows) do
+		f.print_row(frame, y, row)
+		if self.cache.field and not self.state.leaving then
+			draw_field(frame, y, row, self.cache.field)
+		end
+	end
+end
+
 -- Keys --------------------------------------------------------------------
 
 local function select_row(self, step, count, least)
@@ -829,14 +849,7 @@ M.type = {
 		if frame.width < 1 or frame.height < 1 then
 			return
 		end
-		local rows = M.rows(self, frame.width, frame.height)
-		self.cache.lines = rows
-		for y, row in ipairs(rows) do
-			f.print_row(frame, y, row)
-			if self.cache.field and not self.state.leaving then
-				draw_field(frame, y, row, self.cache.field)
-			end
-		end
+		M.print(self, frame, M.rows(self, frame.width, frame.height))
 	end,
 	close = function(self)
 		self.cache.closed = true

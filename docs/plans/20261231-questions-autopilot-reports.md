@@ -210,12 +210,12 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 6
 
-- [ ] one question at a time: ↑↓ and a click pick, Space ticks in a multiple choice, Enter goes on and sends after the last, Backspace in a list goes back, "Type something else" opens the text field, Esc closes and answers nothing. The answers are in `self.state`, so a reload keeps them
-- [ ] it asks `question show` every second: over → `answered in the terminal`, and it closes after 2 seconds; a failed send shows the reason and keeps the answers
-- [ ] export what it shares with `routine_form.lua` (closing with the focus given back, the busy queue) from there instead of copying it
-- [ ] the stub CLI of `tools/test-server.sh` answers `question show`, with a smoke check like `smoke_routine_form`
-- [ ] write tests for: one and several questions, multiple choice, a typed answer, over while typing, a failed send, a long question and many options in a small float
-- [ ] run `make check-server` - must pass
+- [x] one question at a time: ↑↓ and a click pick, Space ticks in a multiple choice, Enter goes on and sends after the last, Backspace in a list goes back, "Type something else" opens the text field, Esc closes and answers nothing. The answers are in `self.state`, so a reload keeps them
+- [x] it asks `question show` every second: over → `answered in the terminal`, and it closes after 2 seconds; a failed send shows the reason and keeps the answers
+- [x] export what it shares with `routine_form.lua` (closing with the focus given back, the busy queue) from there instead of copying it
+- [x] the stub CLI of `tools/test-server.sh` answers `question show`, with a smoke check like `smoke_routine_form`
+- [x] write tests for: one and several questions, multiple choice, a typed answer, over while typing, a failed send, a long question and many options in a small float
+- [x] run `make check-server` - must pass
 
 ### Task 8: The question in the sidecar
 

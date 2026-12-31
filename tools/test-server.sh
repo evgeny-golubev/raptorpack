@@ -9,7 +9,8 @@
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
-# while that exists, prints $N/tasks.json for `tasks` verbs, $N/prompts.json for `prompts` ones and $N/form.json for `routine form`, runs $N/hub.sh
+# while that exists, prints $N/tasks.json for `tasks` verbs, $N/prompts.json for `prompts` ones and $N/form.json for `routine form`
+# and `question show`, runs $N/hub.sh
 # for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
 # it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
@@ -19,6 +20,7 @@ echo "\$*" >>"$N/cli.log"
 [ "\$1" != tasks ] || cat "$N/tasks.json"
 [ "\$1" != prompts ] || cat "$N/prompts.json"
 [ "\$1 \$2" != "routine form" ] || cat "$N/form.json"
+[ "\$1 \$2" != "question show" ] || cat "$N/form.json"
 [ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
 chmod +x "$N/bin/raptorpack"
@@ -575,19 +577,20 @@ smoke_fed_routines() {
 }
 
 # Opens the float's block for action $1 on routine $2 as FORM, answered with the JSON $3.
+# $4 is another block type than that of the routines.
 open_form() {
 	printf '%s' "$3" >"$N/form.json"
 	FORM=$(rx "do" -s "$S" -e "
 local v = rex.call('session.view', { session_id = '$S' })
 local r, err = rex.call('session.new_layer', { session_id = '$S', window_id = (v.view or v).active_window_id,
 	focus = false, bounds = { x = 0.1, y = 0.1, w = 0.8, h = 0.8 },
-	layout = { block = { flavor = 'dev.raptorpack.routine', options = { action = '$1', name = '$2', session = 'work', session_id = '$S', back = '$PANE' } } } })
+	layout = { block = { flavor = '${4:-dev.raptorpack.routine}', options = { action = '$1', name = '$2', session = 'work', session_id = '$S', back = '$PANE' } } } })
 print(r and r.block_ids[1] or error(err))") || return 1
 	rx block call -b "$FORM" resize '{"columns":70,"rows":24}' >/dev/null
 }
 
 form_gone() {
-	[ "$(blocks_of "$S" dev.raptorpack.routine)" = 0 ]
+	[ "$(blocks_of "$S" dev.raptorpack.routine)" = 0 ] && [ "$(blocks_of "$S" dev.raptorpack.question)" = 0 ]
 }
 
 form_closes() {
@@ -679,6 +682,53 @@ and é" ] || {
 # skips what is missed, and says why a delete failed. cli.fail goes on every path.
 smoke_routine_form() {
 	form_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	[ "$ok" = 0 ] || rx capture -b "$FORM" >&2
+	return "$ok"
+}
+
+question_steps() {
+	: >"$N/cli.log"
+	shown='"questions":[{"question":"Which fruits?","header":"Fruit","multiSelect":true,"options":[{"label":"Apple","description":"red"},{"label":"Plum","description":"blue"}]},{"question":"Which day?","header":"Day","multiSelect":false,"options":[{"label":"Monday","description":""},{"label":"Friday","description":""}]}]'
+	open_form "" q1 '{"id":"q1","state":"open",'"$shown}" dev.raptorpack.question || return 1
+	wait_capture "$FORM" "▸ \[ \] Apple" || return 1
+	press "$S" "$FORM" space " " || return 1
+	wait_capture "$FORM" "▸ \[x\] Apple" || return 1
+	row=$(rx capture -b "$FORM" | grep -n "Plum" | cut -d: -f1)
+	click "$S" "$FORM" 10 "$row" || return 1
+	wait_capture "$FORM" "▸ \[x\] Plum" || return 1
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ Monday" || return 1
+	press "$S" "$FORM" arrow_down || return 1
+	press "$S" "$FORM" arrow_down || return 1
+	press "$S" "$FORM" enter || return 1
+	type_text "$S" "$FORM" "not today" || return 1
+	wait_capture "$FORM" "▸ not today" || return 1
+	rx config reload >/dev/null || return 1
+	wait_capture "$FORM" "▸ not today" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "exit 1" || return 1
+	rm -f "$N/cli.fail"
+	press "$S" "$FORM" enter || return 1
+	form_closes || return 1
+	want='question answer q1 --answers [{"options":[1,2]},{"text":"not today"}]'
+	[ "$(grep -cxF -- "$want" "$N/cli.log")" = 2 ] || {
+		echo "the float ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+	open_form "" q2 '{"id":"q2","state":"open",'"$shown}" dev.raptorpack.question || return 1
+	wait_capture "$FORM" "Which fruits?" || return 1
+	printf '{"id":"q2","state":"over"}' >"$N/form.json"
+	wait_capture "$FORM" "answered in the terminal" || return 1
+	form_closes
+}
+
+# The question's float takes ticks, clicks and a typed answer, keeps them over a reload
+# and a failed send, and closes when the question is over.
+smoke_question_form() {
+	question_steps
 	ok=$?
 	rm -f "$N/cli.fail"
 	[ "$ok" = 0 ] || rx capture -b "$FORM" >&2
@@ -1166,6 +1216,7 @@ check timing_fed_redraw hub_runs
 check smoke_fed_routines
 check smoke_fed_help
 check smoke_routine_form
+check smoke_question_form
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema
