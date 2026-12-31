@@ -1,0 +1,438 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// askTool is Claude's tool that asks the user.
+const askTool = "AskUserQuestion"
+
+var errQuestionOver = errors.New("this question is over, so nothing was sent")
+
+// questions has the last question of each Claude process, which its hook holds open. They
+// are private, so they never go into a log.
+type questions struct {
+	files     agentFiles
+	status    func() wire.Status
+	processes func(context.Context, int) (map[int]agent.Process, error)
+	limit     time.Duration // for a hook to confirm an answer, or to come back
+	every     time.Duration // between two looks at the transcripts
+	began     time.Time
+	woken     chan struct{}
+
+	mu   sync.Mutex
+	held map[process]*question
+	news chan struct{} // closed at the next change
+
+	read map[*question]*reading // only for the goroutine of run
+}
+
+type question struct {
+	id    string
+	asked int64 // when its hook started, in seconds since 1970
+	texts []wire.Question
+	state string // a wire.Question… state
+
+	hooks int       // that hold it now: none for a moment after a lost connection
+	left  time.Time // when the last one went
+	lost  bool      // none came back in time. One that still does opens it again
+
+	answers map[string]string
+	until   time.Time // when answers end without a confirmation
+}
+
+func newQuestions(files agentFiles, status func() wire.Status) *questions {
+	return &questions{
+		files: files, status: status, processes: agent.Processes, limit: 10 * time.Second, every: readIdle, began: time.Now(),
+		woken: make(chan struct{}, 1), held: map[process]*question{}, news: make(chan struct{}), read: map[*question]*reading{},
+	}
+}
+
+// handle adds the methods. asAgent names the agent that calls, or is empty for the user.
+func (q *questions) handle(s *server, t *talk, asAgent func(context.Context, talker) (string, error)) {
+	s.handleClient(wire.MethodHookQuestion, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
+		who, _, failed := hookCall(c.hello, params)
+		if failed != nil {
+			return nil, failed
+		}
+		var p wire.HookQuestion
+		if json.Unmarshal(params, &p) != nil || p.ID == "" || len(p.Questions) == 0 ||
+			slices.ContainsFunc(p.Questions, func(one wire.Question) bool { return one.Text == "" }) {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a question needs its ID and its texts"}
+		}
+		got, err := q.hold(ctx, who, p, q.startOf(ctx, c.pid))
+		if err != nil {
+			return nil, &wire.Error{Code: "stopping", Message: "the daemon is stopping"}
+		}
+		return got, nil
+	})
+	s.handle(wire.MethodHookQuestionDone, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.HookQuestionDone
+		if json.Unmarshal(params, &p) != nil || p.ID == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a confirmation needs the question's ID"}
+		}
+		q.confirm(p.ID)
+		return nil, nil
+	})
+	s.handle(wire.MethodQuestionShow, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.QuestionName
+		if json.Unmarshal(params, &p) != nil || p.ID == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "the question's ID is needed"}
+		}
+		shown, err := q.show(p.ID)
+		if err != nil {
+			return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+		}
+		return shown, nil
+	})
+	t.serve(s, map[string]talkMethod{
+		wire.MethodQuestionAnswer: taking(func(ctx context.Context, who talker, p wire.QuestionAnswer) (any, error) {
+			if by, err := asAgent(ctx, who); err != nil {
+				return nil, err
+			} else if by != "" {
+				return nil, errors.New("only the user may answer this question, so nothing was sent")
+			}
+			return nil, q.answer(ctx, p)
+		}),
+	})
+}
+
+// startOf is when a hook's process started. That tells which of two questions is the newer
+// one, also after a restart of the daemon, when the hooks come back in any order.
+func (q *questions) startOf(ctx context.Context, pid int) int64 {
+	if pid > 0 {
+		if running, err := q.processes(ctx, pid); err == nil && running[pid].Started != 0 {
+			return running[pid].Started
+		}
+	}
+	return time.Now().Unix()
+}
+
+// tell needs the lock.
+func (q *questions) tell() {
+	close(q.news)
+	q.news = make(chan struct{})
+}
+
+// hold keeps the question until it has an answer or is over, or ctx ends.
+func (q *questions) hold(ctx context.Context, who process, p wire.HookQuestion, asked int64) (wire.HookAnswers, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	one := q.held[who]
+	if one == nil || one.id != p.ID {
+		if one != nil && asked < one.asked {
+			return wire.HookAnswers{Over: true}, nil
+		}
+		maps.DeleteFunc(q.held, func(p process, _ *question) bool { return ended(p) })
+		if one != nil {
+			q.end(one)
+		}
+		one = &question{id: p.ID, asked: asked, texts: p.Questions, state: wire.QuestionOpen}
+		q.held[who] = one
+	}
+	one.hooks++
+	one.lost = false
+	defer func() { one.hooks, one.left = one.hooks-1, time.Now() }()
+	q.tell()
+	wake(q.woken)
+	for {
+		switch {
+		case ctx.Err() != nil:
+			return wire.HookAnswers{}, ctx.Err()
+		case one.state != wire.QuestionOpen:
+			return wire.HookAnswers{Over: true}, nil
+		case time.Now().Before(one.until):
+			return wire.HookAnswers{Answers: one.answers}, nil
+		}
+		news := q.news
+		q.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-news:
+		}
+		q.mu.Lock()
+	}
+}
+
+func ended(p process) bool { return errors.Is(syscall.Kill(p.Agent.PID, 0), syscall.ESRCH) }
+
+// end needs the lock.
+func (q *questions) end(one *question) {
+	if one.state == wire.QuestionOpen {
+		one.state = wire.QuestionOver
+		q.tell()
+	}
+}
+
+// confirm also counts after the answer's time is up, since Claude has it.
+func (q *questions) confirm(id string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if one := q.find(id); one != nil && one.state == wire.QuestionOpen && one.answers != nil {
+		one.state = wire.QuestionAnswered
+		q.tell()
+	}
+}
+
+// find needs the lock.
+func (q *questions) find(id string) *question {
+	for _, one := range q.held {
+		if one.id == id {
+			return one
+		}
+	}
+	return nil
+}
+
+// toolRan ends the question that the user answered in Claude's own dialog.
+func (q *questions) toolRan(who process, tool string) {
+	if tool != askTool || who.Agent.Kind != agent.Claude {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if one := q.held[who]; one != nil {
+		q.end(one)
+		return
+	}
+	// After a restart of the daemon its hook may still come back.
+	q.held[who] = &question{asked: time.Now().Unix(), state: wire.QuestionOver}
+}
+
+func (q *questions) show(id string) (wire.QuestionShown, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	shown := wire.QuestionShown{ID: id, State: wire.QuestionOver}
+	one := q.find(id)
+	if one == nil {
+		if time.Since(q.began) < q.limit {
+			return shown, errors.New("the daemon has just started and doesn't know this question yet, so try again")
+		}
+		return shown, nil
+	}
+	if !one.lost {
+		shown.State = one.state
+	}
+	for _, text := range one.texts {
+		text.Header, text.Text = ui.Clean(text.Header), ui.Clean(text.Text)
+		text.Options = slices.Clone(text.Options)
+		for i, o := range text.Options {
+			text.Options[i] = wire.QuestionOption{Label: ui.Clean(o.Label), Description: ui.Clean(o.Description)}
+		}
+		shown.Questions = append(shown.Questions, text)
+	}
+	return shown, nil
+}
+
+func (q *questions) answer(ctx context.Context, p wire.QuestionAnswer) error {
+	q.mu.Lock()
+	one := q.find(p.ID)
+	q.mu.Unlock()
+	if one == nil {
+		return errQuestionOver
+	}
+	answers, err := answersTo(one.texts, p.Answers)
+	if err != nil {
+		return err
+	}
+	return q.give(ctx, one, answers)
+}
+
+// answersTo gives the answers by the questions' texts, with the labels as Claude wrote them.
+func answersTo(asked []wire.Question, picks []wire.QuestionPick) (map[string]string, error) {
+	if len(picks) != len(asked) {
+		return nil, fmt.Errorf("there are %d questions, but %d are answered", len(asked), len(picks))
+	}
+	answers := map[string]string{}
+	for i, pick := range picks {
+		one, text := asked[i], strings.TrimSpace(hub.Plain(pick.Text))
+		switch {
+		case (text == "") == (len(pick.Options) == 0):
+			return nil, fmt.Errorf("question %d needs either options or a text", i+1)
+		case len(pick.Options) > 1 && !one.MultiSelect:
+			return nil, fmt.Errorf("question %d takes only one option", i+1)
+		}
+		var labels []string
+		for _, place := range slices.Compact(slices.Sorted(slices.Values(pick.Options))) {
+			if place < 1 || place > len(one.Options) {
+				return nil, fmt.Errorf("question %d has no option %d", i+1, place)
+			}
+			labels = append(labels, one.Options[place-1].Label)
+		}
+		if labels != nil {
+			text = strings.Join(labels, ", ")
+		}
+		answers[one.Text] = text
+	}
+	return answers, nil
+}
+
+// give sends the answers, and returns once the question's hook has passed them on.
+func (q *questions) give(ctx context.Context, one *question, answers map[string]string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	switch {
+	case one.state == wire.QuestionAnswered:
+		return errors.New("this question is answered already, so nothing was sent")
+	case one.state == wire.QuestionOver || one.lost:
+		return errQuestionOver
+	case time.Now().Before(one.until):
+		return errors.New("another answer to this question is on its way, so nothing was sent")
+	}
+	one.answers, one.until = answers, time.Now().Add(q.limit)
+	q.tell()
+	timer, timeUp := time.After(q.limit), false
+	for {
+		switch {
+		case one.state == wire.QuestionAnswered:
+			return nil
+		case one.state == wire.QuestionOver:
+			return errors.New("the question ended in Claude's own pane before this answer came")
+		case timeUp:
+			return errors.New("the answer didn't reach Claude in time. Try again, or answer in its pane")
+		}
+		news := q.news
+		q.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-news:
+		case <-timer:
+			timeUp = true
+		}
+		q.mu.Lock()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
+
+// run ends the questions of which only a transcript or the end of a process tells.
+func (q *questions) run(ctx context.Context) {
+	for ctx.Err() == nil {
+		var next <-chan time.Time
+		if q.look(ctx) {
+			next = time.After(q.every)
+		}
+		select {
+		case <-ctx.Done():
+		case <-q.woken:
+		case <-next:
+		}
+	}
+}
+
+// look tells whether a question is open, so that the next look is needed.
+func (q *questions) look(ctx context.Context) bool {
+	open := map[*question]process{}
+	q.mu.Lock()
+	for who, one := range q.held {
+		switch {
+		case one.state != wire.QuestionOpen || one.lost:
+		case ended(who):
+			q.end(one)
+		case one.hooks == 0 && time.Since(one.left) >= q.limit:
+			one.lost = true
+			q.tell()
+		default:
+			open[one] = who
+		}
+	}
+	q.mu.Unlock()
+	maps.DeleteFunc(q.read, func(one *question, _ *reading) bool { _, still := open[one]; return !still })
+	for one, who := range open {
+		r := q.read[one]
+		if r == nil {
+			r = &reading{}
+			q.read[one] = r
+		}
+		if r.read(ctx, q.transcriptOf(ctx, who)) && r.over(one) {
+			q.mu.Lock()
+			q.end(one)
+			q.mu.Unlock()
+		}
+	}
+	return len(open) > 0
+}
+
+// transcriptOf is empty when it isn't known.
+func (q *questions) transcriptOf(ctx context.Context, who process) string {
+	ctx, cancel := context.WithTimeout(ctx, sourceLimit)
+	defer cancel()
+	pane := wire.AgentPane{BlockID: who.Block, Agent: string(who.Agent.Kind), PID: who.Agent.PID, Started: who.Agent.Started}
+	agents := q.status().Agents
+	if i := slices.IndexFunc(agents, func(a wire.AgentPane) bool { return processIn(a) == who }); i >= 0 {
+		pane = agents[i]
+	}
+	if found := q.files.session(ctx, pane); found != nil {
+		return found.Transcript
+	}
+	return ""
+}
+
+// reading is what the transcript tells about a held question.
+type reading struct {
+	path   string
+	reader *transcript.Reader
+	seen   *transcript.State // the one that had the question open, or nil
+	turn   *int64            // its Turn.MS then: a notice can wake Claude after the end of a turn
+}
+
+// read is false while the transcript can't be read to its end.
+func (r *reading) read(ctx context.Context, path string) bool {
+	if path != "" && path != r.path {
+		r.path, r.reader = path, transcript.NewReader(path, string(agent.Claude))
+	}
+	for r.reader != nil && ctx.Err() == nil {
+		left, err := r.reader.Read()
+		if err != nil {
+			return false
+		}
+		if left <= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// over compares times only for a question that the transcript doesn't have open and never
+// had: it isn't there yet, or it ended before the first look.
+func (r *reading) over(one *question) bool {
+	state := r.reader.State
+	turn := state.Turn
+	switch {
+	case !isOpen(state, one.texts):
+		at, _ := time.Parse(time.RFC3339, state.At)
+		return r.seen != nil || turn.At > one.asked || turn.MS != nil && at.Unix() > one.asked
+	case r.seen != state:
+		r.seen, r.turn = state, turn.MS
+		return false
+	}
+	return turn.MS != nil && turn.MS != r.turn
+}
+
+func isOpen(state *transcript.State, asked []wire.Question) bool {
+	for id := range state.Waiting {
+		tool := state.Tools[id]
+		if tool.Name == askTool && slices.EqualFunc(tool.Input.Questions, asked, func(a transcript.Question, b wire.Question) bool {
+			return a.Question == b.Text
+		}) {
+			return true
+		}
+	}
+	return false
+}

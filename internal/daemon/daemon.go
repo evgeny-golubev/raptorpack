@@ -125,6 +125,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
+	asked := newQuestions(from.adapters, m.status)
+	asked.handle(s, conversation, scheduled.asAgent)
+	texts.toolRan = asked.toolRan
 	texts.handle(s, m.status, conversation.delivered)
 	removePatches(p.State, log)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, p.State, woken)
@@ -158,6 +161,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { writer.Run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
+		following.Go(func() { asked.run(ctx) })
 		following.Go(func() { hubs.run(ctx) })
 		following.Go(func() { scheduled.run(ctx) })
 		following.Go(func() { panelRoutines.run(ctx) })

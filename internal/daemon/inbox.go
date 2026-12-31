@@ -21,6 +21,8 @@ import (
 type inbox struct {
 	limit time.Duration // of a claim that isn't confirmed
 	files agentFiles    // for the status. Nil in some tests
+	// toolRan is told each tool that a Claude has run. Nil in some tests.
+	toolRan func(who process, tool string)
 
 	mu    sync.Mutex
 	boxes map[process]*box
@@ -70,6 +72,10 @@ func (in *inbox) handle(s *server, status func() wire.Status, delivered func(con
 		who, event, failed := hookCall(hello, params)
 		if failed != nil {
 			return nil, failed
+		}
+		var p wire.HookCall
+		if json.Unmarshal(params, &p) == nil && p.Tool != "" && in.toolRan != nil {
+			in.toolRan(who, p.Tool)
 		}
 		return in.claim(who, event), nil
 	})

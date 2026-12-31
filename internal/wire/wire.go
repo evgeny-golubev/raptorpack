@@ -195,6 +195,15 @@ const (
 	MethodRoutineForm = "routine_form"
 )
 
+// Claude's question that its hook holds, by its ID. MethodQuestionAnswer is refused for an
+// agent, as for the routines.
+const (
+	MethodQuestionShow = "question_show" // takes a QuestionName and gives a QuestionShown
+	// MethodQuestionAnswer takes a QuestionAnswer and gives an empty reply once Claude has
+	// the answer. That goes on when the client leaves.
+	MethodQuestionAnswer = "question_answer"
+)
+
 // Codes of an Error.
 const (
 	CodeBadParams = "bad_params"
@@ -315,6 +324,34 @@ type HookAnswers struct {
 
 type HookQuestionDone struct {
 	ID string `json:"id"`
+}
+
+type QuestionName struct {
+	ID string `json:"id"`
+}
+
+// The states of a question.
+const (
+	QuestionOpen     = "open"
+	QuestionAnswered = "answered" // through MethodQuestionAnswer
+	QuestionOver     = "over"     // in any other way, also for an ID that nobody knows
+)
+
+type QuestionShown struct {
+	ID        string     `json:"id"`
+	State     string     `json:"state"`
+	Questions []Question `json:"questions,omitempty"` // cleaned, in Claude's order
+}
+
+type QuestionAnswer struct {
+	QuestionName
+	Answers []QuestionPick `json:"answers"` // one for each question, in their order
+}
+
+// QuestionPick has either Options or a Text.
+type QuestionPick struct {
+	Options []int  `json:"options,omitempty"` // their places, from 1. Only one without MultiSelect
+	Text    string `json:"text,omitempty"`
 }
 
 // MaxHookText is the size limit of a HookText's Text in bytes.
