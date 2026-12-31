@@ -37,8 +37,8 @@ mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
 # answers a doorbell's request, or holds it while $N/codex.hold exists. With
 # RP_STUB_HOOKS=1 it first runs its session-start hook, under the exec -a so
 # the hook finds a codex above it. `codex queue …` logs to $N/codex.queue,
-# and `codex exec TASK` prints "stub codex exec" and the task. One started with
-# "answer at once" in its task answers the newest request of its tab.
+# and `codex exec TASK` prints "stub codex exec", the task and $N/codex.result, if
+# any. One started with "answer at once" in its task answers the newest request of its tab.
 {
 	printf '#!/bin/bash\nn='%s'\n' "$N"
 	cat <<'EOF'
@@ -52,6 +52,7 @@ fi
 if [ "${1:-}" = exec ]; then
 	echo "stub codex exec"
 	printf '%s\n' "${@: -1}"
+	[ ! -f "$n/codex.result" ] || cat "$n/codex.result"
 	exit 0
 fi
 printf '\033]7501;state=idle:app=codex\007'
@@ -1285,7 +1286,24 @@ hub_refused() {
 	return 1
 }
 
-# A oneshot of claude-1's shows its progress in AGENTS, then its answer.
+# The result of run $1 in snapshot $TFEED: its kind and text, or that it has none.
+fed_result() {
+	snap_get "$TFEED" 'my ($r) = grep { $_->{id} eq "'"$1"'" } @{ $s->{data}{runs} || [] };
+		$r->{result} ? "$r->{result}{kind} $r->{result}{text}" : $r->{no_result} ? "none" : ""'
+}
+
+fed_result_is() {
+	[ "$(fed_result "$1")" = "$2" ]
+}
+
+# AGENTS shows run $1 with result $2, as fed_result has it, as the text $4 with mark $3.
+result_shown() {
+	within 50 fed_result_is "$1" "$2" || hub_refused "$1" "the snapshot has the result '$(fed_result "$1")', not '$2'" || return 1
+	within 30 row_shows "$4" "$3" || hub_refused "$1" "no row has $3 and $4"
+}
+
+# A oneshot of claude-1's shows its progress in AGENTS, then its answer, which has no
+# RESULT line.
 smoke_e2e_hub_oneshot() {
 	[ -n "$TFEED" ] || {
 		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
@@ -1321,11 +1339,7 @@ smoke_e2e_hub_oneshot() {
 		echo "hub read $HUB1 prints no stub answer: $("$RP" hub read "$HUB1" 2>&1)" >&2
 		return 1
 	}
-	within 30 row_shows "↗ claude" "✓" || {
-		echo "the ↗ claude row shows no ✓:" >&2
-		rx capture -b "$TSIDE" >&2
-		return 1
-	}
+	result_shown "$HUB1" none "■" "↗ claude ended without" || return 1
 	argv_grew claude "$before"
 	case " $(tail -1 "$N/argv.claude") " in
 	*" -p "*) ;;
@@ -1360,6 +1374,24 @@ smoke_e2e_hub_codex() {
 	argv_grew codex "$before"
 	# A one-word task gets a space in front, so codex takes no subcommand.
 	argv_ends codex ' exec -- \ check'
+}
+
+# A oneshot's RESULT line shows with its mark.
+smoke_e2e_hub_result() {
+	[ -n "$TFEED" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	for one in "good ✓" "bad ✗"; do
+		kind=${one% *}
+		echo "RESULT $kind: The stub ran" >"$N/codex.result"
+		id=$(hub_start codex check | sed -n 1p)
+		[ -n "$id" ] && within 100 run_is "$id" status "done"
+		ok=$?
+		rm -f "$N/codex.result"
+		[ "$ok" = 0 ] || hub_refused "$id" "the run is not done within 10 s" || return 1
+		result_shown "$id" "$kind The stub ran" "${one#* }" '"The stub ran"' || return 1
+	done
 }
 
 # An interactive run is in MEMBERS, not in AGENTS. Its float shows and minimizes
@@ -1903,6 +1935,71 @@ smoke_e2e_question_restart() {
 
 question_known() {
 	"$RP" question show "$1" 2>/dev/null | json_get '$v->{state}' | grep -qx open
+}
+
+PICK='[{"question":"Which tree?","header":"Tree","multiSelect":false,"options":[{"label":"Oak","description":"slow"},{"label":"Birch (Recommended)","description":"fast"}]}]'
+
+# The user switches Autopilot on for claude-1, with a wait of 3 seconds.
+autopilot_on() {
+	rx focus -s "$T" "$TCLAUDE" >/dev/null && "$RP" select --sidecar "$TSIDE" --agent "$TCLAUDE" || return 1
+	out=$(as_user settings set autopilot.seconds 3 && as_user question autopilot on --agent "$TCLAUDE") || {
+		echo "the user can't switch Autopilot on: $out" >&2
+		return 1
+	}
+	within 50 autopilot_is 1 || question_refused "Autopilot isn't on in the sidecar's snapshot"
+}
+
+# Autopilot is on for claude-1 with 1 and off with 0, as snapshot $TFEED has it.
+autopilot_is() {
+	[ "$(snap_get "$TFEED" '$s->{data}{autopilot} ? 1 : 0')" = "$1" ]
+}
+
+# Without the user, Claude gets what it recommends after 3 seconds, and LOG tells.
+smoke_e2e_autopilot_answers() {
+	[ -n "$QID" ] || {
+		echo "skipped: smoke_e2e_question_answer did not pass" >&2
+		return 1
+	}
+	autopilot_on || return 1
+	asked=$(now_ms)
+	as_claude "asks ask5 '$PICK'" || return 1
+	within 100 ask_fed "Which tree?" || question_refused "the sidecar's snapshot has no question" || return 1
+	within 20 autopilot_says Birch || question_refused "it doesn't say what Autopilot will answer" || return 1
+	wait_capture "$TSIDE" "autopilot · Birch in" || question_refused "the sidecar shows no countdown" || return 1
+	question_ends "Autopilot's answer" || return 1
+	took=$(($(now_ms) - asked))
+	[ "$took" -ge 3000 ] || question_refused "Autopilot answered after $took ms, not 3 s" || return 1
+	hook_answered "$PICK" '{"Which tree?":"Birch (Recommended)"}' || return 1
+	within 50 autopilot_logged || question_refused "LOG has no answer of Autopilot: $(snap_get "$TFEED" 'encode_json($s->{data}{log} || [])')" || return 1
+	as_claude "ran_question ask5; gave_result ask5"
+}
+
+# The clock runs, and at its end Claude gets the answer $1.
+autopilot_says() {
+	[ "$(snap_get "$TFEED" '$s->{data}{ask}{answer}')" = "$1" ]
+}
+
+autopilot_logged() {
+	[ "$(snap_get "$TFEED" 'scalar grep { $_->{text} eq "autopilot answered: Which tree? \x{2192} Birch" } @{ $s->{data}{log} || [] }')" = 1 ]
+}
+
+# The float stops the clock and switches Autopilot off for this agent. The question
+# stays the user's.
+smoke_e2e_autopilot_float() {
+	[ -n "$QID" ] || {
+		echo "skipped: smoke_e2e_question_answer did not pass" >&2
+		return 1
+	}
+	autopilot_on || return 1
+	claude_asks ask6 "$PICK" "Which tree?" || return 1
+	sleep 4
+	hook_waits && [ ! -s "$N/claude.answer" ] && question_open || question_refused "Autopilot answered beside the open float" || return 1
+	[ -z "$(snap_get "$TFEED" '$s->{data}{ask}{ends}')" ] || question_refused "the clock still runs" || return 1
+	autopilot_is 0 || question_refused "Autopilot is still on" || return 1
+	press "$T" "$FORM" enter || return 1
+	question_ends "the answer" || return 1
+	hook_answered "$PICK" '{"Which tree?":"Oak"}' || return 1
+	as_claude "ran_question ask6; gave_result ask6"
 }
 
 RS='' RPANE='' RFRONT='' RRUN=''
@@ -3006,6 +3103,7 @@ guarded smoke_e2e_held_user
 guarded timing_e2e_talk
 guarded smoke_e2e_hub_oneshot
 guarded smoke_e2e_hub_codex
+guarded smoke_e2e_hub_result
 guarded smoke_e2e_hub_toggle_stop
 guarded smoke_e2e_rex_do_hub
 guarded timing_e2e_hub
@@ -3015,6 +3113,8 @@ guarded timing_e2e_dashboard
 guarded smoke_e2e_question_answer
 guarded smoke_e2e_question_terminal
 guarded smoke_e2e_question_restart
+guarded smoke_e2e_autopilot_answers
+guarded smoke_e2e_autopilot_float
 guarded smoke_e2e_routine_agent
 guarded smoke_e2e_routine_oneshot
 guarded smoke_e2e_routine_open

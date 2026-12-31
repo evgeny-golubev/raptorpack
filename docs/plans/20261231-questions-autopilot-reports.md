@@ -539,10 +539,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 23
 
-- [ ] add to the end-to-end run: Autopilot answers with a wait of 3 seconds, the float stops it, and a stub oneshot's RESULT and a missing one show in the snapshot
-- [ ] check each point of the Overview, and that a 2.8 state folder (`ui.json`, database, settings) works
-- [ ] idle CPU of the daemon and a sidecar with an open question is as before the change
-- [ ] run `make check`, `make check-server`, `make check-e2e` and `make check-setup` - must pass
+- [x] add to the end-to-end run: Autopilot answers with a wait of 3 seconds, the float stops it, and a stub oneshot's RESULT and a missing one show in the snapshot
+- [x] check each point of the Overview, and that a 2.8 state folder (`ui.json`, database, settings) works
+- [x] idle CPU of the daemon and a sidecar with an open question is as before the change
+- [x] run `make check`, `make check-server`, `make check-e2e` and `make check-setup` - must pass
 
 ### Task 25: Update documentation
 
