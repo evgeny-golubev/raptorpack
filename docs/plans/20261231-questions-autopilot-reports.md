@@ -152,9 +152,9 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 3
 
-- [ ] `raptorpack question show ID` prints JSON, `raptorpack question answer ID --answers JSON` sends the answers and exits 0 once Claude has them
-- [ ] write tests for: both, an unknown ID, answers that aren't valid JSON, a question that is over, no daemon
-- [ ] run tests - must pass
+- [x] `raptorpack question show ID` prints JSON, `raptorpack question answer ID --answers JSON` sends the answers and exits 0 once Claude has them
+- [x] write tests for: both, an unknown ID, answers that aren't valid JSON, a question that is over, no daemon
+- [x] run tests - must pass
 
 ### Task 5: The question in the snapshots
 
