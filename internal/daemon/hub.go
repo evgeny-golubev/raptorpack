@@ -56,10 +56,12 @@ type hubs struct {
 
 	adapters agentFiles
 
-	// readers are those of the interactive runs that were asked for a report, and unread is
-	// the logged failure of each. Only the goroutine of run touches them.
+	// readers are those of the interactive runs that were asked for a report, unread is the
+	// logged failure of each, and looked is whether a transcript of each was read. Only the
+	// goroutine of run touches them.
 	readers map[string]runReader
 	unread  map[string]string
+	looked  map[string]bool
 
 	// restored are the Hub panes that were open when the Rex Server before this one
 	// ended, which it can bring back with only a login shell, until restoredBy.
@@ -76,7 +78,7 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
 		every: hubEvery, pause: deliver.EnterPause, newTab: newTabWait, woken: make(chan struct{}, 1), adapters: adapters,
-		readers: map[string]runReader{}, unread: map[string]string{},
+		readers: map[string]runReader{}, unread: map[string]string{}, looked: map[string]bool{},
 	}
 }
 
@@ -115,6 +117,7 @@ func (h *hubs) run(ctx context.Context) {
 	case <-h.talk.first:
 	case <-time.After(h.talk.patience):
 	}
+	_ = h.readResults(ctx) // notes the runs that may have ended while no daemon looked. An error comes again below
 	var cleaned time.Time
 	failure := ""
 	for ctx.Err() == nil {
@@ -197,7 +200,8 @@ type runReader struct {
 
 // readResults saves the result of each turn of the interactive runs that were asked for a
 // report. A new prompt takes back the one before. A run that has ended is read once more,
-// for what came after the last look.
+// for what came after the last look. When none of its transcript could be read, as when it
+// ended while no daemon ran, nobody can say that it gave no result.
 func (h *hubs) readResults(ctx context.Context) error {
 	open, err := h.runs.Open(ctx)
 	if err != nil {
@@ -209,6 +213,9 @@ func (h *hubs) readResults(ctx context.Context) error {
 			continue
 		}
 		going[run.ID] = true
+		if _, known := h.looked[run.ID]; !known {
+			h.looked[run.ID] = false
+		}
 		found := h.sessionOf(run)
 		if found != nil && found.Transcript != "" && found.Transcript != h.readers[run.ID].path {
 			h.readers[run.ID] = runReader{found.Transcript, transcript.NewReader(found.Transcript, string(run.Agent))}
@@ -221,6 +228,7 @@ func (h *hubs) readResults(ctx context.Context) error {
 		}
 		problem := "the result of " + id + " can't be read"
 		noteOnce(h.log, h.unread, problem, unread)
+		h.looked[id] = h.looked[id] || unread == nil
 		if unread == nil && r.State.Turn.Seq != 0 { // a new session has no turn yet
 			set, failed := h.runs.SetResult(ctx, id, r.State.Result())
 			if failed != nil {
@@ -235,6 +243,19 @@ func (h *hubs) readResults(ctx context.Context) error {
 			delete(h.readers, id)
 			delete(h.unread, problem)
 		}
+	}
+	for id, read := range h.looked {
+		if going[id] {
+			continue
+		}
+		if !read {
+			if failed := h.runs.NotRead(ctx, id); failed != nil {
+				err = cmp.Or(err, failed)
+				continue
+			}
+			h.talk.tell()
+		}
+		delete(h.looked, id)
 	}
 	return err
 }

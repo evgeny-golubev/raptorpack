@@ -547,6 +547,29 @@ func TestHubResultAtTheEnd(t *testing.T) {
 	}
 }
 
+// The agent has left its pane, so the new daemon can't find its transcript.
+func TestHubResultOfARunThatEndedWithoutADaemon(t *testing.T) {
+	for name, saved := range map[string]string{"with an earlier result": "RESULT bad: It's broken.", "without one": "Done."} {
+		d := newHubTrial(t)
+		id, write := d.interactive(wire.HubStart{}, codexTurn(saved))
+		kind, text := "", ""
+		if strings.HasPrefix(saved, "RESULT") {
+			kind, text = "bad", "It's broken."
+		}
+		d.wantResult(id, kind, text)
+		block := d.gets(id).BlockID
+		d.end()
+		d.stop()
+		d.rex.SetProcess(block, program(1, "-zsh", "/"))
+		write(codexTurn("RESULT good: Fixed."))
+		d.exits(id, "done", 0)
+		d.start()
+		d.serve()
+		d.wantStatus(id, "done")
+		eventually(t, name, func() bool { run := d.gets(id); return run.Result.Kind == kind && !run.NoResult })
+	}
+}
+
 func TestHubResultNotAsked(t *testing.T) {
 	d := newHubTrial(t)
 	id, _ := d.interactive(wire.HubStart{NoReport: true}, codexTurn("RESULT good: Fixed."))

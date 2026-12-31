@@ -89,7 +89,7 @@ type Run struct {
 	ExitCode    *int
 	Error       string
 	Resume      string // how its agent resumes, as a JSON list, or empty
-	Reported    bool   // its agent was asked for a report
+	Reported    bool   // its agent was asked for a report, and somebody could read it
 	Result      transcript.Report
 	Session     string // Rex's, of its tab
 	Window      string
@@ -188,6 +188,12 @@ func (r *Runs) SetResult(ctx context.Context, id string, result transcript.Repor
 		return err
 	})
 	return set == 1 && err == nil, err
+}
+
+// NotRead saves that nobody could read whether a run gave a result, so that NoResult
+// doesn't say that it gave none.
+func (r *Runs) NotRead(ctx context.Context, id string) error {
+	return r.change(ctx, `UPDATE hub_runs SET reported = 0 WHERE id = ? AND result = ''`, id)
 }
 
 func setResult(ctx context.Context, tx *sql.Tx, id string, result transcript.Report) (int64, error) {
