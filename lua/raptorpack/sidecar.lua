@@ -557,7 +557,14 @@ end
 local function member_run(self)
 	local list, at = view.data(self.cache.env).runs, current(self)
 	for _, r in ipairs(type(list) == "table" and list or {}) do
-		if type(r) == "table" and at and r.block == at and r.kind == "interactive" and r.state == "running" and r.open then
+		if
+			type(r) == "table"
+			and at
+			and r.block == at
+			and r.kind == "interactive"
+			and r.state == "running"
+			and r.open
+		then
 			return r
 		end
 	end

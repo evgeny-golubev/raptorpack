@@ -1602,7 +1602,11 @@ function tests.hub_member_keys_act_on_its_interactive_run()
 	press(b, "x")
 	run()
 	equal(#st.started, 2, "the second x")
-	equal(table.concat(st.started[2].argv or {}, " "):find("hub stop --sidecar side -- codex-docked001", 1, true) ~= nil, true, "stops")
+	equal(
+		table.concat(st.started[2].argv or {}, " "):find("hub stop --sidecar side -- codex-docked001", 1, true) ~= nil,
+		true,
+		"stops"
+	)
 	press(b, "x")
 	run()
 	equal(#st.started, 2, "and the next one asks again")
