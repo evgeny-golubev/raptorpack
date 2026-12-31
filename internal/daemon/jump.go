@@ -28,15 +28,13 @@ func rexFailure(err error) *wire.Error {
 }
 
 // handleJump is for `raptorpack focus`, which the Lua sidecar and Dashboard run to go
-// to an agent. After a jump from our Dashboard float, it closes that float. visited is
-// told of the pane before the jump.
-func (h *hubs) handleJump(to *server, dash *dashOpener, visited func(block string)) {
+// to an agent. After a jump from our Dashboard float, it closes that float.
+func (h *hubs) handleJump(to *server, dash *dashOpener) {
 	to.handle(wire.MethodDashboardJump, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.DashboardJump
 		if json.Unmarshal(params, &p) != nil || p.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane is needed"}
 		}
-		visited(p.Block)
 		err := h.jump(ctx, p.Block)
 		if err == nil && p.Dashboard != "" {
 			err = dash.closeOne(ctx, p.Dashboard, true)
@@ -83,6 +81,7 @@ func (h *hubs) jump(ctx context.Context, block string) error {
 // show brings back the pane's minimized float, gives the pane the focus, and has
 // each Rex.app show its session and tab. name is the pane's, for an error.
 func (h *hubs) show(at hubPlace, block, name string) error {
+	h.visited(block)
 	if at.state() == wire.LayerMinimized {
 		if err := h.setFloat(at, at.layer.LayerID, "normal", true); err != nil {
 			return fmt.Errorf("%s's float didn't come back: %w", name, err)

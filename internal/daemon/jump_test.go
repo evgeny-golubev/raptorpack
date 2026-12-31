@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -24,7 +23,6 @@ import (
 type jumpTrial struct {
 	*hubTrial
 	jumpSocket string
-	visited    atomic.Value // the pane that was told of last
 }
 
 func newJumpTrial(t *testing.T) *jumpTrial {
@@ -37,7 +35,7 @@ func serveJump(t *testing.T, trial *hubTrial) *jumpTrial {
 	d := &jumpTrial{hubTrial: trial}
 	d.jumpSocket = filepath.Join(d.p.State, "jump.sock")
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	d.h.handleJump(s, newDashOpener(d.h, d.settings()), func(block string) { d.visited.Store(block) })
+	d.h.handleJump(s, newDashOpener(d.h, d.settings()))
 	listener, err := listen(d.jumpSocket)
 	uiMust(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -119,9 +117,7 @@ func TestJumpInTheSameTab(t *testing.T) {
 	first, second := d.rex.AddApp(), d.rex.AddApp()
 	codex := d.agent(d.codex.block)
 	uiMust(t, d.jumps(d.codex.block))
-	if got := d.visited.Load(); got != d.codex.block {
-		t.Errorf("told of the visit to %v", got)
-	}
+	d.wantVisit("a jump", d.codex.block)
 	d.want("the focus", d.focused(), []string{codex.SessionID + " " + d.codex.block})
 	d.want("Rex.app", d.selected(), []string{
 		first + " session.select " + codex.SessionID + " " + d.tab,
@@ -213,7 +209,7 @@ func TestJumpWithoutRexConnected(t *testing.T) {
 	m := followModel()
 	h := newHubs(t.Context(), &talk{model: m, log: m.log}, paths.Paths{}, nil)
 	s := newServer("1", m.log)
-	h.handleJump(s, newDashOpener(h, &settings{log: m.log, level: &slog.LevelVar{}}), func(string) {})
+	h.handleJump(s, newDashOpener(h, &settings{log: m.log, level: &slog.LevelVar{}}))
 	_, failed := s.handlers[wire.MethodDashboardJump](t.Context(), wire.Hello{}, json.RawMessage(`{"block_id":"block:1"}`))
 	if failed == nil || failed.Code != wire.CodeNoAgent || failed.Message != errNoRex.Error() {
 		t.Errorf("got %v", failed)

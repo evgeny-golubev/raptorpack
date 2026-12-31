@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +40,8 @@ type hubTrial struct {
 	saved  string        // the ID of its session, under mu
 	path   string        // its transcript, or empty for one that isn't there, under mu
 	front  rex.Process   // what Rex says of a partner's pane
+
+	visited atomic.Value // the pane that the user went to last
 }
 
 // hubFolder is where a partner works.
@@ -208,6 +211,7 @@ func (d *hubTrial) serve() {
 	d.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	d.h = newHubs(ctx, d.talk, d.p, map[agent.Kind]agent.Adapter{agent.Codex: hubAgents{d: d}})
+	d.h.visited = func(block string) { d.visited.Store(block) }
 	d.h.every, d.h.pause, d.h.opener.settle = 10*time.Millisecond, time.Millisecond, time.Millisecond
 	d.h.opener.limit = cmp.Or(d.limit, d.h.opener.limit)
 	eventually(d.t, "the connection", func() bool { return d.h.model.connection() != nil })
@@ -238,6 +242,14 @@ func (d *hubTrial) asks(from talkPane, method string, params, result any) error 
 	c := hook(d.t, d.socket, from.block)
 	defer c.Close()
 	return c.Call(testContext(d.t), method, params, result)
+}
+
+// wantVisit checks the pane that the user went to since the last check, or that there is none.
+func (d *hubTrial) wantVisit(what, block string) {
+	d.t.Helper()
+	if got, _ := d.visited.Swap("").(string); got != block {
+		d.t.Errorf("%s: told of a visit to %q, want %q", what, got, block)
+	}
 }
 
 func (d *hubTrial) starts(p wire.HubStart) wire.HubStarted {
@@ -2073,6 +2085,24 @@ func TestHubToggle(t *testing.T) {
 
 	d.rex.Refuse("session.focus_block", run.BlockID, rex.CodeConflict)
 	wantRefused(t, "a refusal", d.asks(d.claude, wire.MethodHubToggle, wire.HubToggle{ID: run.ID}, nil), wire.CodeFailed, "didn't change")
+}
+
+func TestHubToggleVisits(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("")
+	toggles := func(what string, from talkPane, open bool, want string) {
+		t.Helper()
+		uiMust(t, d.asks(from, wire.MethodHubToggle, wire.HubToggle{ID: run.ID, Open: open}, nil))
+		d.wantVisit(what, want)
+	}
+	toggles("shown", d.shell, false, run.BlockID)
+	toggles("shown already", d.shell, true, run.BlockID)
+	toggles("minimized", d.shell, false, "")
+	toggles("shown by an agent", d.claude, false, "")
+	uiMust(t, d.asks(d.shell, wire.MethodHubDock, wire.HubDock{ID: run.ID}, nil))
+	d.wantVisit("docked", "")
+	toggles("docked already", d.shell, false, run.BlockID)
+	toggles("docked already, by an agent", d.claude, false, "")
 }
 
 func TestHubToggleNewest(t *testing.T) {

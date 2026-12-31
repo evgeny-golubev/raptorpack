@@ -130,7 +130,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	asked.auto = newAutopilot(current, ui, log)
 	asked.handle(s, conversation, scheduled.asAgent)
 	asked.handleAsk(s, hubs, scheduled.asAgent)
-	hubs.handleJump(s, dash, asked.visited)
+	hubs.visited = asked.visited
+	hubs.handleJump(s, dash)
 	asked.handleAutopilot(s, conversation, scheduled.asAgent)
 	texts.toolRan = asked.toolRan
 	texts.handle(s, m.status, conversation.delivered)

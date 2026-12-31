@@ -54,6 +54,8 @@ type hubs struct {
 	newTab time.Duration // until the conversation knows a tab that was just opened
 	woken  chan struct{}
 
+	visited func(block string) // told of a pane before the user goes there through us
+
 	adapters agentFiles
 
 	// readers are those of the interactive runs that were asked for a report, unread is the
@@ -78,6 +80,7 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
 		every: hubEvery, pause: deliver.EnterPause, newTab: newTabWait, woken: make(chan struct{}, 1), adapters: adapters,
+		visited: func(string) {},
 		readers: map[string]runReader{}, unread: map[string]string{}, looked: map[string]bool{},
 	}
 }
@@ -1209,7 +1212,11 @@ func (h *hubs) toggle(_ context.Context, who talker, p wire.HubToggle) (any, err
 	if err != nil {
 		return nil, err
 	}
-	switch state := at.state(); {
+	state := at.state()
+	if who.Author != threads.Agent && (p.Open || state != wire.LayerNormal) {
+		h.visited(run.Block)
+	}
+	switch {
 	case state == wire.LayerDocked:
 		err = h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
 	case p.Open || state == wire.LayerMinimized:

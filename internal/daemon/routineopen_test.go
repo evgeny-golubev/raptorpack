@@ -191,6 +191,7 @@ func TestRoutineOpenRunning(t *testing.T) {
 	layer := d.layerOf(run)
 	before, opened := len(d.moves()), d.panesOpened()
 	uiMust(t, d.opens(0, dash))
+	d.wantVisit("a oneshot", run.Block)
 	d.wantMoves("a oneshot", before, layerState(layer, "focus"), `focus_block {"block_id":"`+run.Block+`"}`)
 	if did := d.performed(); !slices.Contains(did, "session.select") || d.panesOpened() != opened || d.files() != 0 {
 		t.Errorf("Rex.app did %q, and %d panes opened", did, d.panesOpened()-opened)
@@ -220,6 +221,7 @@ func TestRoutineOpenAgent(t *testing.T) {
 	run := d.begins()
 	before := len(d.moves())
 	uiMust(t, d.opens(0, ""))
+	d.wantVisit("an agent that was there", d.codex.block)
 	d.wantMoves("an agent that was there", before, `focus_block {"block_id":"`+d.codex.block+`"}`)
 	d.rex.ClosePane(d.codex.block)
 	eventually(t, "the pane closes", func() bool {
