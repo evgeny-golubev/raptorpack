@@ -15,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -223,6 +224,24 @@ func TestHubCalls(t *testing.T) {
 			t.Errorf("%s --json gives %+v, want\n%s", what, got, raw)
 		}
 		s.forget()
+	}
+
+	for _, c := range []struct {
+		run  wire.HubRun
+		want string
+	}{
+		{hubRunAs(nil), "minimized): running\n  Review it\n\n"},
+		{hubRunAs(func(r *wire.HubRun) { r.Status, r.NoResult = "done", true }),
+			"minimized): done\n  Review it\n  It was asked for a result, but ended without one.\n\n"},
+		{hubRunAs(func(r *wire.HubRun) {
+			r.Status, r.StoppedBy, r.Result = "stopped", "hub", transcript.Report{Kind: "good", Text: "All\x1b[2J fixed."}
+		}), "stopped with hub stop\n  Review it\n  Its agent says the result is good: All fixed.\n\n"},
+	} {
+		s.set(func(int, string) (any, *wire.Error, bool) {
+			return wire.HubRuns{Runs: []wire.HubRun{c.run}}, nil, false
+		})
+		talkHere("", "hub", "status").want(t, "the result", 0, c.want)
+		talkHere("", "hub", "status", "codex-x1").want(t, "the result of one", 0, c.want)
 	}
 
 	for _, run := range []wire.HubRun{

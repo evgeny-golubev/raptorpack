@@ -867,6 +867,7 @@ func (h *hubs) reported(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 		BlockID: run.Block, Status: string(run.Status), StoppedBy: run.StoppedBy, Error: run.Error, ExitCode: run.ExitCode,
 		Started: run.Started, Finished: run.Ended, ResultFile: h.runs.AnswerFile(run),
 		DockSide: run.DockSide, DockShare: run.DockShare,
+		Result: maskedResult(run.Result), NoResult: run.Reported && run.Status == hub.Done && run.Result.Kind == "",
 	}
 	if unknown != nil {
 		return shown
@@ -883,6 +884,11 @@ func (h *hubs) reported(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 		}
 	}
 	return shown
+}
+
+func maskedResult(result transcript.Report) transcript.Report {
+	result.Text = transcript.Mask(result.Text)
+	return result
 }
 
 func (h *hubs) status(_ context.Context, who talker, p wire.HubStatus) (any, error) {

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
@@ -665,6 +666,9 @@ type HubRun struct {
 	Finished  int64  `json:"finished,omitempty"`
 	// ResultFile has the whole answer of a oneshot that ended.
 	ResultFile string `json:"result_file,omitempty"`
+	// Result is what the agent itself says of its work, masked. Status doesn't follow it.
+	Result   transcript.Report `json:"result,omitzero"`
+	NoResult bool              `json:"no_result,omitempty"` // done without one, though it was asked for a report
 	// What the pane's programs report, while it's open. It's a rex.PaneStatus, but State can
 	// come from the agent's own files, and is empty when neither knows it.
 	State string `json:"agent_state,omitempty"`
@@ -793,6 +797,9 @@ type RoutineRun struct {
 	// Error is why it failed. It can have an agent's words, as Answer.
 	Error  string `json:"error"`            // only its start, unless RoutineShow asked for this run
 	Answer string `json:"answer,omitempty"` // only then
+
+	Result   transcript.Report `json:"result,omitzero"` // as in HubRun
+	NoResult bool              `json:"no_result,omitempty"`
 }
 
 // RoutineCommand is a line for a shell. A name can have anything, as an agent may have

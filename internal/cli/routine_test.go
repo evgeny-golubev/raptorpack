@@ -12,6 +12,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -312,6 +313,34 @@ func TestRoutineShow(t *testing.T) {
 	talkHere("", "routine", "show", "nightly", "--run", "12").want(t, "a failed run", 0, "Why it failed:\n  no\n  login\n", "Its answer:\n  half\n")
 	routineStub(s, run("done", "", ""))
 	talkHere("", "routine", "show", "nightly", "--run", "12").want(t, "without an answer", 0, "It gave no answer.\n")
+}
+
+func TestRoutineShowResult(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	at := routineClock(t)
+	s := newTalkStub(t, nil)
+	good := wire.RoutineRun{ID: 12, State: "failed", Started: at(0, 7), Error: "no login", Result: transcript.Report{Kind: "good", Text: "All\x1b[2J fixed."}}
+	none := wire.RoutineRun{ID: 9, State: "done", Started: at(-1, 9), Answer: "Done.", NoResult: true}
+	notAsked := wire.RoutineRun{ID: 8, State: "done", Started: at(-1, 8), Answer: "Done."}
+	show := func(runs ...wire.RoutineRun) { routineStub(s, routineAs(func(r *wire.Routine) { r.Runs = runs })) }
+
+	show(good, none, notAsked)
+	talkHere("", "routine", "show", "nightly").want(t, "all runs", 0, "The prompt, the results and why",
+		"  12  failed, today 07:00: no login\n      Its agent says the result is good: All fixed.\n"+
+			"  9   done, yesterday 09:00\n      It was asked for a result, but ended without one.\n  8   done, yesterday 08:00\n\n")
+	talkHere("", "routine", "show", "nightly", "--json").want(t, "as JSON", 0, `"kind": "good"`, `"no_result": true`)
+
+	show(good)
+	talkHere("", "routine", "show", "nightly", "--run", "12").want(t, "one run", 0, "never counts as the user's approval",
+		"Why it failed:\n  no login\nThe result, as its agent says:\n  good: All fixed.\n")
+	show(none)
+	talkHere("", "routine", "show", "nightly", "--run", "9").want(t, "one without a result", 0,
+		"It was asked for a result, but ended without one.\nIts answer:\n  Done.\n")
+	show(notAsked)
+	if got := talkHere("", "routine", "show", "nightly", "--run", "8"); strings.Contains(got.Stdout, "result") {
+		t.Errorf("one that wasn't asked gives %q", got.Stdout)
+	}
 }
 
 // With the real daemon.

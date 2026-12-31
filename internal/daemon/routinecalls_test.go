@@ -18,6 +18,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -134,6 +135,43 @@ func TestRoutineCalls(t *testing.T) {
 }
 
 // A panel gets its answer while the agent still starts.
+func TestRoutineShowHasTheResult(t *testing.T) {
+	d := newRoutineCalls(t)
+	secret := transcript.Report{Kind: "good", Text: "Set password=hunter22"}
+	masked := transcript.Report{Kind: "good", Text: "Set password=•••"}
+	for _, c := range []struct {
+		name     string
+		state    routine.State
+		reported bool
+		result   transcript.Report
+		want     transcript.Report
+		none     bool
+	}{
+		{"good", routine.Done, true, secret, masked, false},
+		{"without one", routine.Done, true, transcript.Report{}, transcript.Report{}, true},
+		{"not asked", routine.Done, false, transcript.Report{}, transcript.Report{}, false},
+		{"failed", routine.Failed, true, transcript.Report{}, transcript.Report{}, false},
+		{"running", routine.Running, true, transcript.Report{}, transcript.Report{}, false},
+	} {
+		got := wireRoutine(routine.Routine{Runs: []routine.Run{{State: c.state, Reported: c.reported, Result: c.result}}}).Runs[0]
+		if got.Result != c.want || got.NoResult != c.none {
+			t.Errorf("%s: got %+v", c.name, got)
+		}
+	}
+
+	r := d.adds(func(r *routine.Routine) { r.Schedule = "" })
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	run := d.gets().Runs[0]
+	run.State, run.Result = routine.Done, secret
+	uiMust(t, d.r.all.End(t.Context(), run, d.now()))
+	for _, id := range []int64{0, run.ID} {
+		shown := d.calls(d.shell, wire.MethodRoutineShow, wire.RoutineShow{RoutineName: wire.RoutineName{Name: r.Name}, Run: id})
+		if got := shown.Runs[0]; got.Result != masked || got.NoResult {
+			t.Errorf("show --run %d gives %+v", id, got)
+		}
+	}
+}
+
 func TestRoutineRunNoWait(t *testing.T) {
 	d := newRoutineCalls(t)
 	d.r.soon = 10 * time.Millisecond

@@ -468,9 +468,9 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 19
 
-- [ ] `hub status` and `routine show`, as text and as JSON, have the result, or that an asked run ended without one
-- [ ] write tests for each
-- [ ] run tests - must pass
+- [x] `hub status` and `routine show`, as text and as JSON, have the result, or that an asked run ended without one
+- [x] write tests for each
+- [x] run tests - must pass
 
 ### Task 21: Reports in the snapshots
 

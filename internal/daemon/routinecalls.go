@@ -270,6 +270,7 @@ func wireRoutine(r routine.Routine) wire.Routine {
 		}
 		shown.Runs = append(shown.Runs, wire.RoutineRun{
 			ID: run.ID, State: string(run.State), ByHand: run.ByHand, Started: run.Started, Ended: run.Ended, Error: why,
+			Result: maskedResult(run.Result), NoResult: run.Reported && run.State == routine.Done && run.Result.Kind == "",
 		})
 	}
 	return shown

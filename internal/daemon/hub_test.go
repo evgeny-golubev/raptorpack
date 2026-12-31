@@ -558,6 +558,39 @@ func TestHubResultNotAsked(t *testing.T) {
 	}
 }
 
+func TestHubStatusHasTheResult(t *testing.T) {
+	d := newHubTrial(t)
+	secret := transcript.Report{Kind: "good", Text: "Set password=•••"}
+	for _, c := range []struct {
+		name, answer, status string
+		noReport             bool
+		want                 transcript.Report
+		none                 bool
+	}{
+		{"good", "RESULT good: Set password=hunter22", "done", false, secret, false},
+		{"without one", "Done.", "done", false, transcript.Report{}, true},
+		{"not asked", "Done.", "done", true, transcript.Report{}, false},
+		{"failed", "Done.", "failed", false, transcript.Report{}, false},
+		{"failed with one", "RESULT good: Set password=hunter22", "failed", false, secret, false},
+		{"out of time", "Done.", "timeout", false, transcript.Report{}, false},
+	} {
+		run := d.starts(wire.HubStart{Agent: "codex", Task: "x", NoReport: c.noReport})
+		if run.Result.Kind != "" || run.NoResult {
+			t.Errorf("%s: while it runs %+v", c.name, run)
+		}
+		d.file(d.p.HubAnswer(run.ID), c.answer)
+		d.exits(run.ID, c.status, 0)
+		d.wantStatus(run.ID, c.status)
+		var all wire.HubRuns
+		uiMust(t, d.asks(d.claude, wire.MethodHubStatus, wire.HubStatus{}, &all))
+		for _, got := range []wire.HubRun{d.gets(run.ID), all.Runs[len(all.Runs)-1]} {
+			if got.ID != run.ID || got.Result != c.want || got.NoResult != c.none {
+				t.Errorf("%s: status gives %+v", c.name, got)
+			}
+		}
+	}
+}
+
 func TestHubResultUnreadable(t *testing.T) {
 	d := newHubTrial(t)
 	id, _ := d.interactive(wire.HubStart{}, codexTurn("RESULT good: Fixed."))
