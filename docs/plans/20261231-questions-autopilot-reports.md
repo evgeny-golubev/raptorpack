@@ -286,11 +286,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 10
 
-- [ ] `autopilot.all` (bool, off, with the note "takes what Claude recommends, also a merge, push or delete") and `autopilot.seconds` (int, 10, from 3 to 600)
-- [ ] an int item gets a unit, `%` or `s`, which the settings page shows; today it always shows `%`
-- [ ] `docSetting` in `docs_test.go` knows `autopilot`
-- [ ] write tests for the values and limits, and refresh the fixtures and goldens that hold the settings
-- [ ] run `make check-server` and `go test ./...` - must pass
+- [x] `autopilot.all` (bool, off, with the note "takes what Claude recommends, also a merge, push or delete") and `autopilot.seconds` (int, 10, from 3 to 600)
+- [x] an int item gets a unit, `%` or `s`, which the settings page shows; today it always shows `%`
+- [x] `docSetting` in `docs_test.go` knows `autopilot`
+- [x] write tests for the values and limits, and refresh the fixtures and goldens that hold the settings
+- [x] run `make check-server` and `go test ./...` - must pass
 
 ### Task 12: Autopilot's clock
 

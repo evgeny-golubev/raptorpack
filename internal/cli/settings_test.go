@@ -33,7 +33,7 @@ func TestSettingsList(t *testing.T) {
 	testenv.Isolate(t)
 	code, stdout, stderr := runMain("settings", "list")
 	want := `[{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true},` +
-		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"},` +
+		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"unit":"%","note":"applies to new sidecars"},` +
 		`{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":false},` +
 		`{"key":"plugins.tasks","label":"Tasks tab","kind":"bool","value":false},` +
 		`{"key":"plugins.reminders","label":"Reminders tab","kind":"bool","value":false},` +
@@ -42,7 +42,9 @@ func TestSettingsList(t *testing.T) {
 		`{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]},` +
 		`{"key":"pond.auto_show","label":"Pond auto-show","kind":"bool","value":true},` +
 		`{"key":"resume.enabled","label":"Resume after a Rex restart","kind":"bool","value":true},` +
-		`{"key":"resume.mode","label":"Resume programs","kind":"choice","value":"allow_full","choices":["allow_full","allow_name","any_full"]}]` + "\n"
+		`{"key":"resume.mode","label":"Resume programs","kind":"choice","value":"allow_full","choices":["allow_full","allow_name","any_full"]},` +
+		`{"key":"autopilot.all","label":"Autopilot for all agents","kind":"bool","value":false,"note":"takes what Claude recommends, also a merge, push or delete"},` +
+		`{"key":"autopilot.seconds","label":"Autopilot answers after","kind":"int","value":10,"min":3,"max":600,"step":5,"unit":"s"}]` + "\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Errorf("list: %d, %q, %q", code, stdout, stderr)
 	}
@@ -55,7 +57,7 @@ func TestSettingsSet(t *testing.T) {
 	pluginWrite(t, path, before, 0o644)
 
 	code, stdout, stderr := runMain("settings", "set", "sidecar.width", "35")
-	want := `{"key":"sidecar.width","label":"Width","kind":"int","value":35,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}` + "\n"
+	want := `{"key":"sidecar.width","label":"Width","kind":"int","value":35,"min":10,"max":90,"step":5,"unit":"%","note":"applies to new sidecars"}` + "\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Errorf("set width: %d, %q, %q", code, stdout, stderr)
 	}

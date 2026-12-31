@@ -13,5 +13,10 @@ SETTINGS
   Pond auto-show      on
   Resume after a Rex… on
   Resume pro… allow_full
+  Autopilot for all… off
+  takes what Claude
+  recommends, also a
+  merge, push or delete
+  Autopilot answers… 10s
 
 Space toggles · ←→ chan…

@@ -16,6 +16,7 @@ type Item struct {
 	Min     int      `json:"min,omitempty"`
 	Max     int      `json:"max,omitempty"`
 	Step    int      `json:"step,omitempty"`
+	Unit    string   `json:"unit,omitempty"` // of an int: % or s
 	Choices []string `json:"choices,omitempty"`
 	Note    string   `json:"note,omitempty"`
 }
@@ -26,7 +27,7 @@ func Items(c Config) []Item {
 		{Key: "sidecar.auto_show", Label: "Auto-show sidecar", Kind: "bool", Value: c.Sidecar.AutoShow},
 		{
 			Key: "sidecar.width", Label: "Width", Kind: "int", Value: int(c.Sidecar.Width),
-			Min: MinWidth, Max: MaxWidth, Step: 5, Note: "applies to new sidecars",
+			Min: MinWidth, Max: MaxWidth, Step: 5, Unit: "%", Note: "applies to new sidecars",
 		},
 	}
 	for _, tab := range []struct{ name, label string }{
@@ -51,6 +52,14 @@ func Items(c Config) []Item {
 		Item{
 			Key: "resume.mode", Label: "Resume programs", Kind: "choice", Value: string(c.Resume.Mode),
 			Choices: slices.Clone(ResumeModes),
+		},
+		Item{
+			Key: "autopilot.all", Label: "Autopilot for all agents", Kind: "bool", Value: c.Autopilot.All,
+			Note: "takes what Claude recommends, also a merge, push or delete",
+		},
+		Item{
+			Key: "autopilot.seconds", Label: "Autopilot answers after", Kind: "int", Value: int(c.Autopilot.Seconds),
+			Min: MinSeconds, Max: MaxSeconds, Step: 5, Unit: "s",
 		},
 	)
 }

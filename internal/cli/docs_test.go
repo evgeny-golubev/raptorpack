@@ -23,7 +23,7 @@ var (
 	docLink    = regexp.MustCompile(`\]\(([^)\s]+)`)
 
 	docCommand = regexp.MustCompile(`\braptorpack[ \t]+([a-z][a-z-]*)`)
-	docSetting = regexp.MustCompile("settings (?:get|set) ([a-z][a-z_.]*)|`((?:sidecar|plugins|dashboard|pond|resume)\\.[a-z_]+)`")
+	docSetting = regexp.MustCompile("settings (?:get|set) ([a-z][a-z_.]*)|`((?:sidecar|plugins|dashboard|pond|resume|autopilot)\\.[a-z_]+)`")
 	docTitle   = regexp.MustCompile("(?:\\*\\*|\"|`)(RaptorPack: [^*\"`]+)")
 	luaTitle   = regexp.MustCompile(`\btitle = "(RaptorPack: [^"]+)"`)
 

@@ -11,7 +11,7 @@ import (
 func TestItemsOfDefaults(t *testing.T) {
 	want := []Item{
 		{Key: "sidecar.auto_show", Label: "Auto-show sidecar", Kind: "bool", Value: true},
-		{Key: "sidecar.width", Label: "Width", Kind: "int", Value: 30, Min: 10, Max: 90, Step: 5, Note: "applies to new sidecars"},
+		{Key: "sidecar.width", Label: "Width", Kind: "int", Value: 30, Min: 10, Max: 90, Step: 5, Unit: "%", Note: "applies to new sidecars"},
 		{Key: "plugins.changes", Label: "Changes tab", Kind: "bool", Value: false},
 		{Key: "plugins.tasks", Label: "Tasks tab", Kind: "bool", Value: false},
 		{Key: "plugins.reminders", Label: "Reminders tab", Kind: "bool", Value: false},
@@ -24,6 +24,11 @@ func TestItemsOfDefaults(t *testing.T) {
 			Key: "resume.mode", Label: "Resume programs", Kind: "choice", Value: "allow_full",
 			Choices: []string{"allow_full", "allow_name", "any_full"},
 		},
+		{
+			Key: "autopilot.all", Label: "Autopilot for all agents", Kind: "bool", Value: false,
+			Note: "takes what Claude recommends, also a merge, push or delete",
+		},
+		{Key: "autopilot.seconds", Label: "Autopilot answers after", Kind: "int", Value: 10, Min: 3, Max: 600, Step: 5, Unit: "s"},
 	}
 	if got := Items(Defaults()); !reflect.DeepEqual(got, want) {
 		t.Errorf("Items(Defaults()) = %+v, want %+v", got, want)
@@ -73,6 +78,13 @@ func TestParse(t *testing.T) {
 		{key: "pond.auto_show", text: "on", want: true},
 		{key: "prompts.storage", text: "notes", want: "notes"},
 		{key: "prompts.storage", text: "icloud", err: "prompts.storage must be sqlite, notes"},
+		{key: "autopilot.all", text: "on", want: true},
+		{key: "autopilot.all", text: "off", want: false},
+		{key: "autopilot.all", text: "maybe", err: "autopilot.all must be true, false, on or off"},
+		{key: "autopilot.seconds", text: "3", want: 3},
+		{key: "autopilot.seconds", text: "600", want: 600},
+		{key: "autopilot.seconds", text: "2", err: "autopilot.seconds must be a whole number from 3 to 600"},
+		{key: "autopilot.seconds", text: "601", err: "autopilot.seconds must be a whole number from 3 to 600"},
 	} {
 		got, err := Parse(tc.key, tc.text)
 		if tc.err != "" {
@@ -103,7 +115,7 @@ func TestItemJSON(t *testing.T) {
 	items := Items(Defaults())
 	for i, want := range []string{
 		`{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true}`,
-		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}`,
+		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"unit":"%","note":"applies to new sidecars"}`,
 		`{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":false}`,
 	} {
 		data, err := json.Marshal(items[i])
@@ -112,7 +124,8 @@ func TestItemJSON(t *testing.T) {
 		}
 	}
 	for i, want := range map[int]string{
-		7: `{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]}`,
+		7:  `{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]}`,
+		12: `{"key":"autopilot.seconds","label":"Autopilot answers after","kind":"int","value":10,"min":3,"max":600,"step":5,"unit":"s"}`,
 	} {
 		data, err := json.Marshal(items[i])
 		if err != nil || string(data) != want {
@@ -130,7 +143,7 @@ func TestItemsOfAConfigWithoutResume(t *testing.T) {
 		t.Errorf("resume = %+v, want the defaults", c.Resume)
 	}
 	var got []string
-	for _, item := range Items(c)[7:] {
+	for _, item := range Items(c)[7:11] {
 		got = append(got, fmt.Sprintf("%s=%v", item.Key, item.Value))
 	}
 	if want := "dashboard.open=tab pond.auto_show=false resume.enabled=true resume.mode=allow_full"; strings.Join(got, " ") != want {

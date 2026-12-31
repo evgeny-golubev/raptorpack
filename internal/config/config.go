@@ -22,6 +22,7 @@ type Config struct {
 	Pond      Pond      `toml:"pond"`
 	Resume    Resume    `toml:"resume"`
 	Prompts   Prompts   `toml:"prompts"`
+	Autopilot Autopilot `toml:"autopilot"`
 }
 
 type Log struct {
@@ -61,12 +62,17 @@ const (
 )
 
 func (w *Width) UnmarshalTOML(value any) error {
-	percent, ok := value.(int64)
-	if !ok || percent < MinWidth || percent > MaxWidth {
-		return fmt.Errorf("must be a whole number from %d to %d, not %v", MinWidth, MaxWidth, value)
-	}
+	percent, err := wholeNumber(value, MinWidth, MaxWidth)
 	*w = Width(percent)
-	return nil
+	return err
+}
+
+func wholeNumber(value any, low, high int64) (int64, error) {
+	n, ok := value.(int64)
+	if !ok || n < low || n > high {
+		return 0, fmt.Errorf("must be a whole number from %d to %d, not %v", low, high, value)
+	}
+	return n, nil
 }
 
 type Pond struct {
@@ -140,6 +146,25 @@ func (s *Storage) UnmarshalText(text []byte) error {
 	return fmt.Errorf("must be sqlite or notes, not %q", text)
 }
 
+// Autopilot answers Claude's questions with what Claude recommends.
+type Autopilot struct {
+	All     bool    `toml:"all"`     // for each agent the user didn't switch
+	Seconds Seconds `toml:"seconds"` // before it answers
+}
+
+type Seconds int
+
+const (
+	MinSeconds = 3
+	MaxSeconds = 600
+)
+
+func (s *Seconds) UnmarshalTOML(value any) error {
+	n, err := wholeNumber(value, MinSeconds, MaxSeconds)
+	*s = Seconds(n)
+	return err
+}
+
 // Plugins are the names of the sidecar's plugins, in the order of their tabs.
 type Plugins []string
 
@@ -170,6 +195,7 @@ func Defaults() Config {
 	return Config{
 		Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true},
 		Resume: Resume{Enabled: true, Mode: AllowFull}, Prompts: Prompts{Storage: SQLite},
+		Autopilot: Autopilot{Seconds: 10},
 	}
 }
 

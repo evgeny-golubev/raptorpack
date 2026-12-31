@@ -93,7 +93,7 @@ function tests.item_rows_carry_their_item()
 		end
 		equal(
 			table.concat(found, " "),
-			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders 6:Prompts 7:Prompts 8:Dashboard 9:Pond 10:Resume 11:Resume",
+			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders 6:Prompts 7:Prompts 8:Dashboard 9:Pond 10:Resume 11:Resume 12:Autopilot 13:Autopilot",
 			cols .. " columns: item rows"
 		)
 	end
@@ -117,6 +117,12 @@ function tests.choice_rows()
 	equal(open.key, "dashboard.open", "the eighth item")
 	equal(page.change(open, "right"), "tab", "→ on dashboard.open")
 	equal(page.change(open, "left"), "tab", "← on the first choice wraps to the last")
+end
+
+function tests.units()
+	local out = screen(page.rows({ row = 1 }, settings(), 40)):gsub("%s+", " ")
+	equal(out:find("Width 30%", 1, true) ~= nil, true, "a percentage")
+	equal(out:find("Autopilot answers after 10s", 1, true) ~= nil, true, "seconds")
 end
 
 function tests.without_settings()

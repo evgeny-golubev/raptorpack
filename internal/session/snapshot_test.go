@@ -187,9 +187,9 @@ func TestSnapshotStaysSmall(t *testing.T) {
 	var s Snapshot
 	// Control characters are the longest in JSON, with 6 bytes for one.
 	fillAll(reflect.ValueOf(&s).Elem(), 1000, strings.Repeat("\x01", 2000))
-	// A setting's choices are constants of config.Items, not data that grows.
+	// A setting's choices and unit are constants of config.Items, not data that grows.
 	for i := range s.Settings {
-		s.Settings[i].Choices = nil
+		s.Settings[i].Choices, s.Settings[i].Unit = nil, ""
 	}
 	// SetChat leaves no control characters but line breaks in Full.
 	for i := range s.Talk.Chat {

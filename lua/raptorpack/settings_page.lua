@@ -1,6 +1,6 @@
 -- The Settings page of both panels. It draws the settings the daemon sends in the
--- snapshot (`data.settings`: key, label, kind, value, min, max, step, choices,
--- note); a change runs `raptorpack settings set`, and the next snapshot shows
+-- snapshot (`data.settings`: key, label, kind, value, min, max, step, unit,
+-- choices, note); a change runs `raptorpack settings set`, and the next snapshot shows
 -- it. A panel keeps `page` = { row = the selected item } while it shows.
 local f = require("extensions.raptorpack.format")
 local c = f.colours
@@ -18,7 +18,7 @@ local function value(item)
 	if item.kind == "choice" then
 		return { f.plain(tostring(item.value or "")), c.bold }
 	end
-	return { number(item.value) .. "%", c.bold }
+	return { number(item.value) .. f.plain(item.unit or ""), c.bold }
 end
 
 --- `text` word-wrapped to n cells in dim, each row starting with `indent`.

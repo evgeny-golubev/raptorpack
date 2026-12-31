@@ -180,7 +180,7 @@ function tests.fits_any_size()
 	for height = 1, 60 do
 		equal(#page(data, state({ page = "routines" }), 80, height), height, "the routines' height")
 		equal(#page(data, state(), 80, height, nil, { {} }), height, "the height")
-		equal(#page(data, state(), 80, height, { settings = { row = 11 } }), height, "the settings' height")
+		equal(#page(data, state(), 80, height, { settings = { row = 13 } }), height, "the settings' height")
 	end
 end
 
@@ -449,9 +449,9 @@ function tests.settings_are_the_sidecars()
 end
 
 function tests.settings_scroll_to_the_selected_one()
-	local cache = { settings = { row = 11 } }
+	local cache = { settings = { row = 13 } }
 	local out = page(data, state(), 80, 12, cache)
-	has(out, "▸ Resume programs")
+	has(out, "▸ Autopilot answers after")
 	lacks(out, "SETTINGS")
 	equal(text(out[#out]), "Tab page · q close · a scope", "no box's keys")
 	cache.settings.row = 1

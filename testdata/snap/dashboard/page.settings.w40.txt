@@ -15,13 +15,13 @@
 │   Pond auto-show                  on │
 │   Resume after a Rex restart      on │
 │   Resume programs         allow_full │
+│   Autopilot for all agents       off │
+│   takes what Claude recommends, also │
+│   a merge, push or delete            │
+│   Autopilot answers after        10s │
 ╰──────────────────────────────────────╯
 
 Space toggles · ←→ change · Esc back
-
-
-
-
 
 
 

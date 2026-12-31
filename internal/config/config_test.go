@@ -36,6 +36,9 @@ func TestMissingFile(t *testing.T) {
 	if !c.Pond.AutoShow {
 		t.Error("pond.auto_show is off")
 	}
+	if c.Autopilot != (Autopilot{Seconds: 10}) {
+		t.Errorf("autopilot is %+v", c.Autopilot)
+	}
 }
 
 func TestKeys(t *testing.T) {
@@ -73,6 +76,19 @@ func TestPond(t *testing.T) {
 	} {
 		if c, err := load(t, text); err != nil || c.Pond != want {
 			t.Errorf("%q gives %+v, %v", text, c.Pond, err)
+		}
+	}
+}
+
+func TestAutopilot(t *testing.T) {
+	for text, want := range map[string]Autopilot{
+		"[autopilot]\n":               {false, 10},
+		"[autopilot]\nall = true\n":   {true, 10},
+		"autopilot.seconds = 3\n":     {false, 3},
+		"autopilot = {seconds = 600}": {false, 600},
+	} {
+		if c, err := load(t, text); err != nil || c.Autopilot != want {
+			t.Errorf("%q gives %+v, %v", text, c.Autopilot, err)
 		}
 	}
 }
@@ -229,6 +245,9 @@ func TestErrors(t *testing.T) {
 		{"unknown pond key", "\n[pond]\nfish = 1\n", []string{"line 3 ", `"pond.fish"`, "unknown key"}},
 		{"unknown place", "\n[dashboard]\nopen = \"side\"\n", []string{"line 3 ", `"dashboard.open"`, "float or tab", `"side"`}},
 		{"number as a place", "\ndashboard.open = 1\n", []string{"line 2 ", `"dashboard.open"`, "float or tab"}},
+		{"too short a wait", "\n[autopilot]\nseconds = 2\n", []string{"line 3 ", `"autopilot.seconds"`, "from 3 to 600", "2"}},
+		{"too long a wait", "\n[autopilot]\nseconds = 601\n", []string{"line 3 ", `"autopilot.seconds"`, "from 3 to 600", "601"}},
+		{"word as Autopilot's switch", "\n[autopilot]\nall = \"yes\"\n", []string{"line 3 ", `"autopilot.all"`, "incompatible types"}},
 		{"string as plugins", "\nplugins = \"a\"\n", []string{"line 2 ", `"plugins"`, "a list of names"}},
 		{"number as a plugin", "\nplugins = [1]\n", []string{"line 2 ", `"plugins"`, "not 1"}},
 		{"path as a plugin", "\nplugins = [\"a\", \"../b\"]\n", []string{"line 2 ", `"plugins"`, `not "../b"`}},

@@ -2106,11 +2106,11 @@ function tests.page_keys_step_the_width()
 	local b = settings_open(function(env)
 		env.data.settings[2].value = 10
 	end)
-	for _ = 1, 11 do
+	for _ = 1, 13 do
 		press(b, "down")
 	end
-	equal(b.cache.page.row, 11, "down stops at the last item")
-	for _ = 1, 9 do
+	equal(b.cache.page.row, 13, "down stops at the last item")
+	for _ = 1, 11 do
 		press(b, "up")
 	end
 	equal(b.cache.page.row, 2, "up to Width")
