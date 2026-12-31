@@ -60,6 +60,7 @@ Options of `hub run`:
 - `--args "OPTIONS"`: more options for the agent's program, split on spaces, without quotes or `--`, such as `--args "--effort medium"`.
 - `--timeout SECONDS`: ends a oneshot after this time, instead of 600 seconds.
 - `--readonly`: keeps a Grok oneshot from editing files. Use it for reviews. Other agents ignore it.
+- `--report=false`: doesn't ask the agent for STAGE and RESULT lines, see below. Use it when the answer must be exact, such as only `NO ISSUES FOUND` or JSON.
 
 ## An interactive run or a partner
 
@@ -73,6 +74,24 @@ It joins this tab's conversation under a name, such as `claude-2`, which the out
 - `raptorpack hub read ID` shows the last 120 lines of its screen, or `--lines 200`.
 - `raptorpack hub send ID "message"` types a message into its pane and presses Enter. The agent takes it for the user's words, so prefer `ask`.
 - `raptorpack hub stop ID` ends it and closes its pane. Stop an interactive run once you are done with it, unless the user wants it open. Leave a partner to the user.
+
+## Stages and results
+
+RaptorPack asks the agent of a oneshot, an interactive run or a routine to report in plain lines, and shows them to the user. A partner isn't asked, and neither is a task that starts with `/`. Don't put this into the task yourself.
+
+- A oneshot's answer then ends with a line such as `RESULT good: All tests pass`. `raptorpack hub status ID` shows it too.
+- The result is only what that agent says. Check the work before you tell the user that it's done.
+- When `hub status` says that a run ended without a result, it may have stopped halfway. Read its answer.
+
+When your own task asks you for these lines, write each one as a plain line of its own, without a list mark, bold or code:
+
+```text
+STAGE implementing: Adding the index
+RESULT good: The search takes 20 ms and all tests pass
+```
+
+- `STAGE` comes at each new stage: analyzing, planning, implementing, reviewing or waiting.
+- `RESULT` is the very last line of your final message, and of your `raptorpack answer` when the task is a request: `good`, `bad` when the task isn't done or something failed, or `neutral` when there is nothing to judge. Be honest.
 
 ## Watching and showing runs
 

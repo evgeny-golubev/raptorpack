@@ -984,6 +984,121 @@ runs. Prompts, answers and errors are masked and cut.
 **Limits.** No start on an event, no check command and no worktree for each run. A oneshot or
 a new agent that was working when Rex Server ended fails and isn't started again.
 
+## 2.9: Questions, Autopilot and reports
+
+The plan is `docs/plans/20261231-questions-autopilot-reports.md`. The ideas come from
+[agterm-hub](https://github.com/umputun/agterm-hub) (MIT). No code was copied.
+
+**The rule.** RaptorPack never answers a question by itself unless the user turned Autopilot
+on, and never a permission prompt or a plan.
+
+### Claude's questions
+
+**The hook.** `PermissionRequest` with the matcher `AskUserQuestion` runs `raptorpack hook
+claude question` beside Claude's own dialog, which stays usable. The hook makes a random ID,
+hands the questions to the daemon and stays open, as Claude's waiter does: up to 24 hours,
+through a restart of the daemon, until its Claude ends. After a restart it hands the same
+question in again under the same ID. It does nothing for `claude -p`, for a subagent and for
+any other tool.
+
+With an answer it prints `hookSpecificOutput` with `decision.behavior` `allow` and
+`updatedInput`: the tool's input as it came, plus `answers` by the questions' texts. Then it
+confirms. The daemon gives only the answers, so it never has to rebuild the input.
+
+**The daemon** (`questions.go`) keeps the last question of each Claude process in memory. The
+texts are private, so they go into no log, and a float's label has only a part of the ID.
+A held question ends with the first of these:
+
+- An answer from the float or Autopilot, once the hook has confirmed it. Without that within
+  10 seconds the answer failed, and the question is open again.
+- `PostToolUse` of an `AskUserQuestion` of the same process. Other tools can run beside it, so
+  theirs doesn't count.
+- The transcript: the call with the same texts was open and is gone, or a prompt or the
+  end of a turn came after the question. After `Esc` only this tells, since no hook runs then.
+- A newer question of the process, or the end of the process.
+
+When its hook is gone for 10 seconds, the panels drop the question. It's open again if the
+hook comes back. The daemon reads the transcript of each agent with a held question every
+second, also with no panel open.
+
+**The float** is the block `dev.raptorpack.question` (`question_form.lua`), opened by
+`question ask` through the same code as the routines' float. It reads `question show` every
+second, so it sees an answer in the terminal. It sends the places of the picked options or a
+typed text, and the daemon takes the labels as Claude wrote them, several joined with `, `.
+The answers so far are in the block's state. Resume doesn't record the float, and uninstall
+closes it. In the sidecar, focus on it doesn't change the selected agent.
+
+**In the snapshots,** `ask` has the ID, the first question, masked and cut, and how many there
+are. OPEN leaves these questions out of its others. Without the hook a question shows as
+before and can't be opened.
+
+### Autopilot
+
+`internal/daemon/autopilot.go` runs a clock for each held question whose Claude is on Autopilot. The switch
+of one agent, on or off, counts more than `autopilot.all`. It's in `ui.json` by pane and
+process, so a new Claude in the same pane doesn't have it, and a restart of Rex Server
+forgets it.
+
+**What it answers.** An option whose label ends with `(Recommended)`, or all such options of a
+multiple choice. When a question of the call has none, all of them get one text: decide it
+yourself, say what you chose, and this approves no merge, push, post, delete, release or
+deploy, nor anything else that needs the user's yes. That is only a request to Claude.
+
+**When the clock doesn't run,** or stops:
+
+- The user opened the float, answered, or came to the pane. This also switches Autopilot off
+  for the agent. Each change of the focus counts, so a short visit isn't missed.
+- The daemon isn't connected to Rex, since then nobody can tell whether the user came.
+- The settings file has an error. Autopilot is then off for every agent.
+- Autopilot has answered this question once already, and the answer didn't arrive. The
+  question is then the user's.
+
+**Its limits:**
+
+- A pane that had the focus when the question came doesn't stop the clock. The daemon can't
+  tell whether somebody sits there. Going away and coming back does.
+- The clocks are only in memory. They start again from the full wait after a restart of the
+  daemon, after a change of `autopilot.seconds`, and when more than 10 seconds of wall clock
+  passed between two looks, as after the Mac slept.
+- It answers only when the transcript was just read to its end and doesn't say that the
+  question is over. Without a readable transcript the time runs out and nothing is sent.
+- The answers it gave are in LOG, the last 50 of each agent, until the daemon restarts.
+
+**Who may switch it.** `question autopilot`, `question ask`, `question answer` and `settings
+set autopilot.…` are refused for an agent, by the same check as the routines' commands. So
+that setting needs a running daemon, which tells who calls. This guards against mistakes only:
+a program with the user's rights can edit `config.toml`, or type into a pane.
+
+### Reports
+
+**Why text lines.** The sandboxes of Codex and agy can't reach the daemon, and a Claude
+oneshot can't answer a permission prompt for a command. So the agent writes lines, and
+RaptorPack reads them from its answer and its transcript:
+
+```text
+STAGE <analyzing|planning|implementing|reviewing|waiting>: <text>
+RESULT <good|bad|neutral>: <text>
+```
+
+- **Who is asked.** Hub oneshots, interactive runs and routines get `hub.ReportLines` after their
+  task. Partners don't, nor does a task that starts with `/`, as the lines would become the
+  command's arguments. `--report=false` leaves them out. `review-with.sh` uses it, since its
+  answer must be exact.
+- **What counts.** The last STAGE line of the turn. A RESULT line only as the last line of the
+  whole answer or of the turn's last message. A line in a code fence never counts, nor does one with a list
+  mark, bold or a code span.
+- **Where it's kept.** Step 4 of `internal/store` adds `reported`, `result` and `result_text` to
+  `hub_runs` and `routine_runs`. So 2.8 can't open the database any more. Stages aren't saved.
+- **`ended without a result`** is for a run that was asked, is done and gave none. A run that
+  failed says why instead.
+- **What is read.** The daemon reads a oneshot's result from the end of its saved answer, and an
+  interactive run's from its transcript after each turn. While a sidecar's tab is shown, it also
+  reads the transcripts of the tab's Hub agents, once a second each, beside that of the
+  selected agent.
+
+The panels show a result in quotes, since it's the agent's own claim. The commands say "Its
+agent says the result is …". The texts are masked and cut to 160 characters in the panels.
+
 ## Scope
 
 | In RaptorPack | Not in it |
@@ -1009,6 +1124,7 @@ One binary, `raptorpack`:
 | `dashboard [--tab\|--float] [--for <block>]`, `dashboard close --block <block>` | Opens or focuses the Dashboard, or closes it, see "Stage 5" |
 | `message --dashboard <block> --agent <block> -- <text>` | Hidden: types the user's message from the Dashboard into an idle agent's pane, see "2.6" |
 | `routine list\|show\|add\|edit\|on\|off\|run\|open\|skip\|delete` | Saved prompts that start by a schedule or by hand, see "Routines" in 2.6. `routine ask` and `routine form` are hidden, for the plugin |
+| `question show\|answer\|ask\|autopilot` | Hidden from `help`: the first three are for the plugin's float, and `autopilot on\|off\|toggle --agent <pane>` is for the user, see "2.9" |
 | `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
 | `pond toggle [--session <id>] [--block <id>]` | Opens or closes the tab's crab pond |
@@ -1116,7 +1232,7 @@ stays static). Command lines use the standard `flag` package.
 | A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
 | What the Lua blocks draw, and the binary's path for them, see "Snapshots" | `~/.local/state/raptorpack/snap/<window>.json` and `.seq`, `dashboard.json` and `.seq`, `bin` |
 | A diff that a split is about to show | `~/.local/state/raptorpack/diff/<random>.patch`, deleted once it is read |
-| Our open panes, with a Dashboard's `start_tab` and a pond's `stays`, and the sidecars and ponds the user closed | `~/.local/state/raptorpack/ui.json` |
+| Our open panes, with a Dashboard's `start_tab` and a pond's `stays`, and the sidecars and ponds the user closed, and the agents whose Autopilot the user switched | `~/.local/state/raptorpack/ui.json` |
 | What each pane needs typed after a restart of Rex Server, and that of the Rex instance before | `~/.local/state/raptorpack/resume.json`, `resume.prev.json` |
 | The Rex instance that resume has typed for. The Rex plugin writes it | `~/.local/state/raptorpack/resume.done` |
 | The version of the Rex plugin that loaded last. The plugin writes it | `~/.local/state/raptorpack/plugin.loaded` |
@@ -1160,6 +1276,8 @@ deletes the patch it has read.
 | `dashboard.open` | `float` or `tab`: where the Dashboard opens when the command says neither `--float` nor `--tab` | `float` |
 | `resume.enabled` | `true` or `false`: whether agents and programs come back after a restart of Rex Server, see "Stage 5" | `true` |
 | `resume.mode` | `allow_full`, `allow_name` or `any_full`: which programs come back, and whether with their arguments | `allow_full` |
+| `autopilot.all` | `true` or `false`: whether every Claude that the user didn't switch is on Autopilot, see "2.9" | `false` |
+| `autopilot.seconds` | 3 to 600: how long Autopilot waits for the user | 10 |
 
 An unknown key or a wrong type is an error that names the key and its line. The daemon
 reads the file again every 2 seconds. It writes the file only for `sidecar auto-show
@@ -1346,6 +1464,13 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |
 | `hook_confirm` | `claim` | None |
 | `hook_session` | As `hook_claim`, and `session_id` | None. For Codex, whose hooks take no text: the session that `codex queue` can wake |
+| `hook_question` | As `hook_claim`, and `id` and `questions` as Claude has them | `answers` by the questions' texts, or `over`. Stays open until then, see "2.9" |
+| `hook_question_done` | `id` | None. Claude has the answers |
+| `question_show` | `id` | `state`: `open`, `answered` or `over`, and the `questions` |
+| `question_answer` | `id`, and `answers`: `options` by their places from 1, or `text`, for each question | None, once Claude has them |
+| `question_ask` | `id`, `block_id` | None. Opens the question's float in that pane's tab, or goes to it |
+| `question_autopilot` | `agent`, a pane, and `on`, or without it the other way round | None |
+| `autopilot_allowed` | | None. Fails for an agent, before `settings set` changes Autopilot |
 | `hook_test` | `block`, `text` | None. Fails for Codex |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
@@ -1361,7 +1486,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
 | `talk_who` | | `you`, `tab`, and `members` with their open requests |
 | `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but a call for one of the daemon's sidecar blocks, started by RaptorPack's Lua plugin process with no terminal (see "Stage 3"). `answer` and `cancel --sidecar BLOCK` call these |
-| `hub_start` | `agent`, `mode`, `task`, `model`, `args`, `readonly`, `cwd`, `timeout`, `announce`, `parent`, `session` | The run, and `note` when its task isn't in the conversation |
+| `hub_start` | `agent`, `mode`, `task`, `model`, `args`, `readonly`, `cwd`, `timeout`, `announce`, `no_report`, `parent`, `session` | The run, and `note` when its task isn't in the conversation |
 | `hub_read` | `id`, `lines` | The run and its `output` |
 | `hub_status` | `id`, else `parent`, else `session` | `runs`, the oldest first |
 | `hub_send` | `id`, `message` | The run and `sent` |
@@ -1401,7 +1526,8 @@ look at first, as it does when the connection was lost during a change.
 - Commands that need the daemon start it when it isn't running: `daemon --ensure`,
   `dashboard`, `sidecar`, `pond`, the conversation, `hub` and `routine` commands. With
   `--sidecar` none of them does, and `dashboard close`, `message`, `focus`, `select` and `diff`
-  don't either. `settings set` only tells a daemon that runs, and `tasks`, `hub-exec`
+  don't either, and neither do the `question` commands. `settings set` only tells a daemon
+  that runs, but needs one for the `autopilot` settings. `tasks`, `hub-exec`
   and `diff --view` need none. `wait`, `ask --wait`, `hub run --wait` and `hub read
   --wait` start one only for their first call. When the daemon goes away later, they
   wait up to 10 seconds for it to come back, and then fail. `status`, `hook`,
@@ -1423,7 +1549,7 @@ look at first, as it does when the connection was lost during a change.
   seconds, when something changed. The daemon builds data, and the block builds
   rows from it at its own width. Clocks move in the block, without a snapshot.
 - Only the selected agent of each tab with a sidecar or a pond has its transcript read
-  in full. For the tab's other agents the adapter reads the session: title, model,
+  in full, and the tab's Hub agents theirs for their reports. For the tab's other agents the adapter reads the session: title, model,
   context and whether it's working, which also fills in for an unknown Rex state. An
   open Dashboard reads every agent's transcript, for its runs of the last hour.
 
@@ -1432,6 +1558,7 @@ look at first, as it does when the connection was lost during a change.
 | What | When |
 | --- | --- |
 | The selected agent's transcript | Every 0.2 s while it works, else every second, at most 1 MiB at a time |
+| The transcripts of the tab's other Hub agents, for their reports | Every second |
 | The session of each agent in the tab, and the selected one's branch and plan | Every 2 s. An adapter may keep what it read for up to 5 s, and Codex's usage limits for 30 s |
 | `ps`, for the selected agent's background tasks | Every 2 s while one is open, shared by all sidecars |
 | The selected agent's changes, while the Changes tab is on | Every 5 s, and after each change of its turn |
@@ -1443,8 +1570,9 @@ look at first, as it does when the connection was lost during a change.
 | Whether a Hub run has ended | At the start, after each change of the runs or of Rex, and every 2 s while a run is open or ended in the last minute |
 | The own files of the agents that a wait waits for, for a question to the user | Every 2 s while the wait goes on, as no event comes from them |
 | For the Dashboard: each agent's `program_status`, its session through the adapter, and its transcript from where the last reading stopped | Every 3 s while a Dashboard is open, and nothing while none is |
+| The transcript of an agent with a held question | Every second, also with no panel open |
 
-The first seven are only read while the sidecar's tab is shown. The active tab of
+The first eight are only read while the sidecar's tab is shown. The active tab of
 every Rex session counts as shown, also of one that you don't look at.
 
 **Limits of what it reads:**
@@ -1710,7 +1838,7 @@ a hook prints nothing. The names of the events in `raptorpack hook <agent> <even
 
 | Agent | Events |
 | --- | --- |
-| `claude` | `post-tool`, and `wait` for the waiter |
+| `claude` | `post-tool`, `wait` for the waiter, and `question`, see "2.9" |
 | `codex` | `session-start`, `pre-tool`, `post-tool`, `stop` |
 | `agy` | `pre-invocation`, `stop` |
 | `grok` | `post-tool`, `stop` |
@@ -1776,8 +1904,8 @@ agy 1.5.22, its hooks do nothing. Hooks do nothing without `$REX_BLOCK`.
 
 **Time limits.** Every hook gives up on the daemon after 2 seconds and then exits
 0 without output, also when the daemon has another version. Only the Claude
-waiter stays longer, up to its hook `timeout`, which the installed entry sets to
-24 hours; the next `Stop` arms a new one. It connects again when the daemon
+waiter and the question hook stay longer, up to their hook `timeout`, which the installed
+entries set to 24 hours; the next `Stop` arms a new waiter. The waiter connects again when the daemon
 restarts. It ends when its Claude is gone, when no daemon answers at its start, or
 when the daemon has another version. So after an update an idle Claude has no
 waiter until its next `Stop`.
@@ -1842,7 +1970,8 @@ its name until its run is deleted.
 `status`; `stopped_by`; `exit_code`; `error`, why it couldn't be opened;
 `layer_state`, which is `minimized`, `normal`, `docked` or `closed`, or missing while
 Rex can't tell; `dock_side` and `dock_ratio`; `chat_name`; `result_file`, the whole
-answer of a oneshot that ended, only when it saved one; and while the pane is open,
+answer of a oneshot that ended, only when it saved one; `result` with `kind` and `text`, or
+`no_result`, see "2.9"; and while the pane is open,
 `agent_state` with `kind` and `msg`, from Rex or else from the agent's own files. A
 question to the user that only its files tell gives `blocked` too. `hub status`
 lists the session's runs of the last 7 days.
@@ -1919,7 +2048,8 @@ it is one column. Routines has the list by folder, and the selected routine with
 - A card's title is the agent's name in the conversation, such as `claude-1`, `⇄`
   for a Hub run, then its session's title, else its Hub task. Below are its state and
   how long ago it reported, what it reports to Rex, its model and context, and its
-  folder and tab.
+  folder and tab. A held question, Autopilot's countdown and a report take the place of other
+  rows, so all cards are as tall. A report of two lines hides the row with the model.
 - CHAT is the selected tab's threads as Session's CHAT has them: the newest 30
   lines, the first 300 characters of each post, each request's state, and names cut to
   24 columns. Nobody can write there. A row that is cut ends in `…`, and `Enter` shows up to 4,000
@@ -1938,7 +2068,9 @@ it is one column. Routines has the list by folder, and the selected routine with
 | `z` | Folds that box |
 | `↑` `↓`, `k` `j` | In TABS selects the tab above or below, at its most urgent agent, in ROUTINES a routine, and in CHAT a post. LAST ACTIVITY scrolls |
 | `←` `→`, `h` `l` | Selects the agent before or after in the tab |
-| `Enter` | Opens the selected post in CHAT or the selected routine's run in ROUTINES, else goes to the selected agent |
+| `Enter` | Opens the selected post in CHAT or the selected routine's run in ROUTINES, else the selected agent's held question, else goes to the agent |
+| `o` | Goes to the selected agent, also when it has a question |
+| `A` | Switches Autopilot of the selected Claude, see "2.9" |
 | `m` | Asks for a message to the selected agent, see "2.6" |
 | `Space`, `r`, `x`, `e`, `+` | With a routine selected: switches it, runs it, skips its missed starts or deletes one that missed nothing. `e` edits it, and `+` adds one. On the Routines page `]` `[` go to its runs and back |
 | `,` | Opens or closes the settings page |
@@ -1946,7 +2078,7 @@ it is one column. Routines has the list by folder, and the selected routine with
 | `q`, `Esc` | Closes the Dashboard. `Esc` closes the settings page first |
 | `Space`, `PgDn`, `b`, `PgUp`, `g` | Scroll the screen down or up a page, or to the top. In CHAT, `PgUp` and `PgDn` scroll CHAT. The mouse wheel scrolls the screen too |
 
-A click on a card selects it, and a second click goes to it. A click on a tab in the
+A click on a card selects it, and a second click does what `Enter` does. A click on a tab in the
 list selects its most urgent agent. A click on a routine selects it, and a second one opens
 its run. A click on a box's title folds it, one on "All sessions" does what `a` does, and the
 gear opens the settings.

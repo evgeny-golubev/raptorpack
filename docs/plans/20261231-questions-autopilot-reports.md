@@ -557,11 +557,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 24
 
-- [ ] README: answering, Autopilot with a clear warning that it takes a recommended merge, push or delete too, reports, the new keys, settings and commands
-- [ ] the rule becomes: RaptorPack never answers a question by itself unless the user turned Autopilot on, and never a permission prompt or a plan
-- [ ] CHANGELOG v2.9.0, with first what to do: run `raptorpack setup` for the new hook, start open Claude sessions again, `Enter` on a Dashboard card that asks now opens the question, and 2.8 can't open the database any more. Credit agterm-hub for the ideas
-- [ ] design.md: the hook, how a question ends, Autopilot's clock, reports; hook-checks.md: the live findings above; the Hub skill: `--report=false` and how to report
-- [ ] run `make check` - must pass, as tests check the docs' commands
+- [x] README: answering, Autopilot with a clear warning that it takes a recommended merge, push or delete too, reports, the new keys, settings and commands
+- [x] the rule becomes: RaptorPack never answers a question by itself unless the user turned Autopilot on, and never a permission prompt or a plan
+- [x] CHANGELOG v2.9.0, with first what to do: run `raptorpack setup` for the new hook, start open Claude sessions again, `Enter` on a Dashboard card that asks now opens the question, and 2.8 can't open the database any more. Credit agterm-hub for the ideas
+- [x] design.md: the hook, how a question ends, Autopilot's clock, reports; hook-checks.md: the live findings above; the Hub skill: `--report=false` and how to report
+- [x] run `make check` - must pass, as tests check the docs' commands
 
 ## Live checks
 

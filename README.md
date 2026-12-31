@@ -31,6 +31,8 @@ better home for coding agents on macOS. It works with
   them, and one agent can run another in a pane you can watch.
 - **Watch everything at once.** The Agent Dashboard shows every agent in Rex,
   the ones that need you first.
+- **Answer without leaving your pane.** When Claude asks you something, you answer
+  in a float. Or let [Autopilot](#autopilot) take what Claude recommends.
 - **Have work done while you're away.** A routine is a saved prompt that starts
   an agent on a schedule, such as every weekday at 9, or when you say so.
 - **Restart without losing your place.** After a restart of Rex Server, your
@@ -50,6 +52,7 @@ better home for coding agents on macOS. It works with
 [The sidecar](#the-sidecar) · [Tabs](#tabs) · [Crab pond](#crab-pond) ·
 [After a restart](#after-a-restart-of-rex-server) ·
 [Talking](#talking) · [Hub](#hub) · [Dashboard](#agent-dashboard) ·
+[Questions and Autopilot](#questions-and-autopilot) ·
 [Routines](#routines) · [Tasks](#tasks-and-reminders) · [Settings](#settings) ·
 [Claude Code plugins](#claude-code-plugins) ·
 [Coming from 1.x](#coming-from-rex-extensions-1x) ·
@@ -151,7 +154,8 @@ Setup has Rex load the plugin itself, so you don't need to run
 "Next steps" list what is left for you, such as trusting the Codex hooks with
 `/hooks` in Codex, and which agents to restart if they run. A running Claude Code
 takes new hooks by itself. It needs a restart or `/reload-plugins` only for
-`claude-plugin`.
+`claude-plugin`. The hook for [its questions](#questions-and-autopilot) may be another
+exception, so start an open Claude again for that one.
 
 `raptorpack doctor` checks the installation and says how to fix what it
 finds. It's in the palette too, as **RaptorPack: Doctor**. `raptorpack status`
@@ -174,12 +178,12 @@ show is left out:
 
 | Box | What it shows |
 | --- | --- |
-| MEMBERS | The tab's agents with their names, such as `claude-1`, when there are two or more: the model, the state, how full the context is, and `?2` for two open questions to it. `↗` marks one that runs in Hub |
+| MEMBERS | The tab's agents with their names, such as `claude-1`, when there are two or more: the model, the state, how full the context is, and `?2` for two open questions to it. `↗` marks one that runs in Hub, and `AUTO` one on [Autopilot](#autopilot) |
 | Main box | The selected agent: its model, session title, branch, effort, context and limits |
 | GATE | Claude's permission checks: allowed, by the classifier, by you, or denied |
 | PLAN | The plan file in `docs/plans/` that Claude runs, with its tasks |
 | AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline. A partner or an interactive run is in MEMBERS instead while it runs |
-| OPEN | What waits for you: requests that the agent left to you, its own questions, and its unfinished tasks |
+| OPEN | What waits for you: requests that the agent left to you, its own [questions](#questions-and-autopilot), and its unfinished tasks |
 | ROUTINES | The [routines](#routines) of the tab's repository, with their next start and last result |
 | Last turn | How long the turn took, its edits, errors and tests |
 | CHAT | The newest lines of the tab's conversation. `Dashboard ↗` in its title opens the [Agent Dashboard](#agent-dashboard) |
@@ -194,8 +198,9 @@ details.
 
 | Key | What it does |
 | --- | --- |
-| `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS, its requests in OPEN and the ROUTINES |
-| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run or interactive agent, answer the selected request, or open the selected routine's run |
+| `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS, its question and requests in OPEN, and the ROUTINES |
+| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run or interactive agent, answer the selected question or request, or open the selected routine's run |
+| `A` | Switch [Autopilot](#autopilot) on or off for the selected Claude |
 | `x` | Stop the selected Hub run (twice for an interactive one in MEMBERS), cancel the selected request, or delete the selected routine, which asks first. If the routine missed starts, `x` skips those |
 | `Space`, `r` and `e` | Switch the selected routine on or off, run it now, and edit it |
 | `+` | Add a routine |
@@ -220,7 +225,7 @@ The [Dashboard's](#agent-dashboard) keys work the same way, with
 `dev.raptorpack.dashboard_press`.
 
 The mouse works too. Click a box's title to fold it, an agent to go to its
-pane, a Hub run to show it, a request to answer it, a routine to select it, a message
+pane, a Hub run to show it, a question or a request to answer it, a routine to select it, a message
 in CHAT to read all of it, a tab to open it, or the `⚙` for the settings.
 
 ## Tabs
@@ -401,6 +406,22 @@ raptorpack hub run codex "Review the last commit" --wait 600
   send to, show, stop, dock and float a run. A run that you start from the
   palette is interactive, so it stays until you stop it.
 
+**Reports.** RaptorPack asks a oneshot and an interactive run to say how far they are and
+how it ended, in lines such as these:
+
+```text
+STAGE implementing: Adding the index
+RESULT good: The search takes 20 ms and all tests pass
+```
+
+- The panels show the stage while the agent works, and then the result: `✓` for good, `✗`
+  for bad and `■` for neutral. `raptorpack hub status` shows the result too.
+- `ended without a result` means that the run ended without that line. It may have
+  stopped halfway, so read its answer.
+- **A result is only what the agent says.** RaptorPack doesn't check it.
+- [Routines](#routines) are asked too. Partners aren't, and neither is a task that starts
+  with `/`. When the answer has to be exact, add `--report=false` to `raptorpack hub run`.
+
 The raptorpack-hub skill tells your agent to use Hub when you ask it to consult
 another agent ("ask codex to review this"). `raptorpack hub run --help` lists
 the options.
@@ -427,7 +448,9 @@ last hour's prompts), and a card for each agent of the selected tab. The second 
 | `[` `]` and `z` | Go to the box before or after, and fold it. The box that has the keys has a reversed title |
 | `↑` `↓` | Select a tab, a routine or a message, or scroll LAST ACTIVITY, in the box that has the keys |
 | `←` `→` | Select an agent of the tab |
-| `Enter` | Go to the agent. In CHAT open the selected message, as a click does, and in ROUTINES the selected routine's run |
+| `Enter` | Go to the agent, or open its [question](#questions-and-autopilot) if it has one. In CHAT open the selected message, as a click does, and in ROUTINES the selected routine's run |
+| `o` | Go to the agent, also when it has a question |
+| `A` | Switch [Autopilot](#autopilot) on or off for the selected Claude |
 | `m` | Write a message to the selected agent, if it's done or idle |
 | `Space` `r` `e` `x` `+` | [Switch, run, edit, delete or skip, and add routines](docs/raptorpack/routines.md#keys) |
 | `PgUp` `PgDn` `g` | Scroll the page, or CHAT when it has the keys. `g` goes to the top of the page |
@@ -441,7 +464,68 @@ waits for your answer gets no message: open its pane for that. One that `needs y
 only for an open request, such as `?1`, gets it.
 
 With the mouse, a click selects an agent, a tab or a routine, and a second click goes to
-the agent or opens the routine's run. A click on a box's title folds it.
+the agent, or opens its question or the routine's run. A click on a box's title folds it.
+
+A card also shows what its agent [reports](#hub). When that takes two lines, the row
+with the model makes room for it.
+
+## Questions and Autopilot
+
+When Claude asks you something, you can answer it from the sidecar or the Dashboard.
+Its own dialog stays open in its pane, and the first answer wins.
+
+- **In the sidecar,** click the question in OPEN, or select it and press `Enter`.
+- **On the Dashboard,** press `Enter` on the card, or click it a second time. `o` goes to
+  the pane instead.
+
+A float then asks one question at a time:
+
+| Key | What it does |
+| --- | --- |
+| `↑` `↓` | Select an option |
+| `Enter` | Take it and go on. After the last question it sends your answers |
+| `Space` | Tick an option, when you can choose several |
+| `Backspace` | Go back to the question before |
+| `Esc` | Close the float. Nothing is sent, and the question stays open |
+
+To answer in your own words, pick **Type something else**. If you answer in Claude's pane
+first, the float says `answered in the terminal` and closes.
+
+This works only for the questions that Claude asks in a dialog. Permission prompts, plans and
+the other agents' questions you answer in their panes, as before.
+
+### Autopilot
+
+With Autopilot on, Claude's question gets an answer by itself when you don't answer in
+time. It's **off** until you switch it on:
+
+- **For one Claude,** press `A` in the sidecar or on the Dashboard. In a shell, run
+  `raptorpack question autopilot on --agent PANE`, or `off` or `toggle`.
+  `raptorpack status` lists the panes. A Claude that you start again needs it again.
+- **For all of them,** turn on `autopilot.all` in the [settings](#settings). What you
+  switched for one Claude counts more.
+
+> [!WARNING]
+> **Autopilot takes the option that Claude marked "(Recommended)", also when that is a
+> merge, a push or a delete.** Leave it off for work where you want to decide that
+> yourself.
+
+An agent on Autopilot is marked `AUTO`. When it asks, the panels show what the answer will
+be and count down, 10 seconds unless you change `autopilot.seconds`. LOG in the sidecar
+keeps the answers that Autopilot gave.
+
+- **Without a recommended option,** Autopilot tells Claude to decide by itself and to say what
+  it chose. It also tells Claude that this approves no merge, push, delete or anything else
+  that needs your yes. With several questions at once, each needs a recommended
+  option, or Claude decides all of them.
+- **To take over,** open the float or go to the agent's pane. The countdown stops, and
+  Autopilot is off for that agent until you switch it on again.
+- **If you're in its pane already,** the countdown goes on. Answer there in time, or press
+  `A` in a panel.
+- **Permission prompts and plans always wait for you.**
+
+Agents can't switch Autopilot with these commands. That guards against mistakes, but it's
+not a security barrier: a program that runs as you can edit the settings file.
 
 ## Routines
 
@@ -456,7 +540,8 @@ read it and agree.
 - If your Mac slept or Rex was closed at the time, RaptorPack asks you later whether
   to run it.
 - The agent works with its own permissions, also when you aren't there. RaptorPack
-  never answers a permission question for you.
+  answers no question for you unless you turned [Autopilot](#autopilot) on, and never a
+  permission prompt or a plan.
 
 [Schedules, keys and commands →](docs/raptorpack/routines.md)
 
@@ -552,9 +637,12 @@ same from a shell, such as `raptorpack settings set sidecar.width 40`.
 | Whether the [crab pond](#crab-pond) opens by itself | `pond.auto_show` | on |
 | Whether agents and programs [come back after a restart](#after-a-restart-of-rex-server) | `resume.enabled` | on |
 | Which programs come back | `resume.mode` | `allow_full` |
+| Whether every Claude is on [Autopilot](#autopilot), which also takes a recommended merge, push or delete | `autopilot.all` | off |
+| How many seconds Autopilot waits for you, 3 to 600 | `autopilot.seconds` | 10 |
 
 Each change is saved at once to `~/.config/raptorpack/config.toml`.
-`raptorpack settings list` prints all settings as JSON.
+`raptorpack settings list` prints all settings as JSON. The two for Autopilot can be changed
+only while RaptorPack's daemon runs, and not by an agent.
 
 ## Claude Code plugins
 
@@ -734,7 +822,7 @@ new plugin. Hub agents keep running.
 - `raptorpack update` looks up GitHub's latest release. If that is newer, it
   installs it itself: through Homebrew when that installed RaptorPack, or else
   as a download whose checksum it checks.
-- Going back to 2.5 after a newer version needs a copy of the database from before,
+- Going back to an older version can need a copy of the database from before the update,
   see the [changelog](CHANGELOG.md).
 - If it says that it can't find the latest release, it changed nothing. Run
   `raptorpack setup` instead, which refreshes everything too.
@@ -760,6 +848,7 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | The sidecar says "reconnecting…" and stays so | The daemon doesn't run. Run `raptorpack doctor` |
 | "RaptorPack updated: restart the plugin", or a command says that the daemon is another version | An update wasn't finished. Run `raptorpack setup` |
 | An agent doesn't get questions | Restart it after setup. In Codex, trust the hooks with `/hooks`, and start it as `codex --no-daemon` |
+| A question of Claude shows in OPEN, but opens no float | Run `raptorpack setup` for the new hook, and start that Claude again |
 | "Run the same command again outside the sandbox" | Codex or agy ran the command in its sandbox. Allow it to run outside |
 | Claude or agy has no context or limits | Install `statusline-claude` or `statusline-agy`, or add the line that setup shows to your own status line |
 | Changes, Tasks or Reminders is missing | They are off at first. Turn them on with `,`. For the Google setup, see [tasks.md](docs/raptorpack/tasks.md) |
@@ -869,3 +958,6 @@ sh plugins/raptorpack-skill-eval/test.sh
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The ideas for answering questions from the panels, Autopilot and reports come from
+[agterm-hub](https://github.com/umputun/agterm-hub) (MIT). No code was copied.

@@ -45,7 +45,7 @@ The program's own folders are in the design, under
 | `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
 | `testdata/snap/boxes/` | One box drawn from a fixture, at 40 and 24 columns: `<box>_<fixture>.w40.txt` and `.w24.txt` |
 | `testdata/snap/tabs/` | The Changes and Tasks tabs drawn without the tab bar, at 40 and 24 columns: `<tab>_<fixture>.w40.txt` and `.w24.txt` |
-| `testdata/snap/dashboard/` | The Dashboard drawn from `dashboard.json`, at 40 to 160 columns: `page`, also folded (`page.folded`), its settings (`page.settings`) and Routines page (`page.routines`), and `cards` |
+| `testdata/snap/dashboard/` | The Dashboard drawn from `dashboard.json`, at 40 to 160 columns: `page`, also folded (`page.folded`), its settings (`page.settings`) and Routines page (`page.routines`), and `cards`. `page.question`, `page.autopilot`, `cards.reports` and `routines.reports` are drawn from the `dashboard_*.json` of that name |
 | `testdata/snap/pond/` | The pond drawn from `pond_members.json` at 40 columns |
 | `testdata/resume/record.json` | A resume record that Go writes and `test_resume.lua` types from: an agent, a program and a shell |
 | `testdata/tasks/` | The `raptorpack tasks list` output that the Tasks tab tests draw: `today`, `empty`, `sign_in` and `not_set_up` |
@@ -62,7 +62,7 @@ The program's own folders are in the design, under
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
-| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the routine keys and clicks (`smoke_fed_routines`), the help (`smoke_fed_help`), the float that asks about routines (`smoke_routine_form`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
+| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the routine keys and clicks (`smoke_fed_routines`), the help (`smoke_fed_help`), the float that asks about routines (`smoke_routine_form`), the float of Claude's questions (`smoke_question_form`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
 | `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: a real daemon with stub agents, see [below](#what-check-e2e-checks) | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over 1.x behind a link to a checkout and 2.0's agent parts, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
 | `make check-release` | Builds the last commit's archives and cask with goreleaser, and checks them. Skipped without `goreleaser` or `ruby`. Uncommitted changes aren't in it | A clone in `/tmp`. Publishes nothing |
@@ -104,6 +104,11 @@ For one package: `go test -race ./internal/daemon`.
   and partners after a restart of Rex Server.
 - **The Dashboard** (`smoke_e2e_dashboard`, `smoke_e2e_dashboard_message`): as a float,
   from CHAT and as a tab. It goes to an agent, and `m` types a message to an idle one.
+- **Claude's questions** (`smoke_e2e_question_*`): answered in the float, in the terminal and
+  after `Esc`, and over a restart of the daemon.
+- **Autopilot** (`smoke_e2e_autopilot_*`): it answers after its wait, and an open float stops
+  it and switches it off.
+- **Reports** (`smoke_e2e_hub_result`): the result of a oneshot.
 - **Routines** (`smoke_e2e_routine_*`): a oneshot, an existing and a new agent, a
   failure, one start at its time also when the daemon stops right then, the answers, the
   palette's questions, and that an agent is refused as the user.
@@ -235,6 +240,13 @@ git diff testdata
   a conversation: two sessions with three tabs, agents in every state, a Hub run,
   a masked message, and CHAT for one tab. It is written last of the snapshots.
   `test_view.lua` skips it, as its `kind` isn't `sidecar`.
+- `question.json` is `open_items.json` while the hook of its question holds it, with a second
+  question in the same call. `autopilot.json` is the same with 8 seconds left on Autopilot's
+  clock, beside a `codex-1` that can't be on it.
+- `reports.json` has every stage and result on members, Hub runs and routines, and a run and
+  a routine that ended without a result.
+- `dashboard_question.json`, `dashboard_autopilot.json` and `dashboard_reports.json` are
+  `dashboard.json` with the same three things. `test_view.lua` skips them too.
 - `testdata/resume/record.json` comes from the daemon's recorder with a fake
   adapter and fake processes.
 - In `check-e2e` the stub `claude` copies the Claude sample under the test
@@ -260,6 +272,10 @@ and the `no_real_agents` guard for stubs.
   command there once, as its own child so the call is that agent's, writes the
   output and exit code to `$N/claude.out`, and removes the file. The test shell
   has no `$REX_BLOCK`, so the smokes speak as `claude-1` this way.
+- With `RP_STUB_LOOP=1` the command can also ask the user as Claude does: `asks ID QUESTIONS`
+  writes the call to the transcript and runs `raptorpack hook claude question`, whose output goes to
+  `$N/claude.answer`. `ran_question` and `gave_result` then play an answer, and `esc_question`
+  plays `Esc`. They are in `$N/claude.lib`, which `tools/testlib.sh` writes.
 - `RP_STUB_WAITER=1`, with `RP_STUB_LOOP=1`, makes `claude` run Claude's waiter
   hook (`raptorpack hook claude wait`) instead, again and again, and append what it
   prints and `exit CODE` to `$N/claude.wake`.
@@ -279,7 +295,8 @@ Hub runs use the same stubs:
   `Read`, the text `stub step`, then after `$N/claude.slow`'s seconds, if any,
   the result `stub answer`) and exits 0, before anything else the stub does.
   Without `-p`, an interactive run or a partner is the sleeping stub.
-- `codex exec TASK` prints `stub codex exec`, then the task, and exits 0.
+- `codex exec TASK` prints `stub codex exec`, then the task and the line in `$N/codex.result`, if
+  any, and exits 0.
 - `hub_path_fixed`, called from `no_real_agents`, fails the run at once unless
   every line in `$N/argv.*` has `$0` under `$N/bin/`, the test HOME and the
   fixed PATH.
@@ -907,6 +924,34 @@ tar -xzf ~/raptorpack-2.5/raptorpack_2.5.1_darwin_arm64.tar.gz -C ~/raptorpack-2
 Then restart your agents. The chats and Hub runs since the copy, and all routines, are only in
 `raptorpack-2.6.db`. Without a copy, move `raptorpack.db` away in the same way, and 2.5 starts
 with an empty one.
+
+## Going back from 2.9 to 2.8
+
+2.9 adds columns to the database, and 2.8 refuses it: "a newer RaptorPack wrote this
+database". 2.8 also refuses a `config.toml` with an `[autopilot]` table, and then uses none of
+your settings. So make a copy **before** you update. It works while RaptorPack runs:
+
+```sh
+cd ~/.local/state/raptorpack && sqlite3 raptorpack.db ".backup raptorpack-2.8.db"
+cp ~/.config/raptorpack/config.toml ~/.config/raptorpack/config-2.8.toml   # if you have one
+```
+
+To go back, uninstall 2.9 first. That also takes out the hook for Claude's questions, which 2.8
+doesn't know. Then put the copy in place:
+
+```sh
+raptorpack uninstall
+cd ~/.local/state/raptorpack
+mv raptorpack.db raptorpack-2.9.db
+rm -f raptorpack.db-wal raptorpack.db-shm
+mv raptorpack-2.8.db raptorpack.db
+```
+
+Put `config-2.8.toml` back as `config.toml`, or delete the `[autopilot]` table from
+`config.toml`. Then get 2.8.2 from its release and run its `setup`, as for 2.5
+[above](#going-back-from-26-to-25), and restart your agents. The chats and Hub runs since the
+copy are only in `raptorpack-2.9.db`. Without a copy, move `raptorpack.db` away in the same way,
+and 2.8 starts with an empty one.
 
 ## Checking `claude plugin` by hand
 

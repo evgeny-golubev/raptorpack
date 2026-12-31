@@ -115,12 +115,18 @@ they are. To choose another session or tab, use **RaptorPack: Edit Routine…**.
 ## Results
 
 - **In the panels,** a routine shows its last result: `✓`, `✕ failed`, `running`,
-  `needs you`, `skipped` or `! missed`.
+  `needs you`, `skipped` or `! missed`. While it runs, it also shows the agent's stage.
 - **In CHAT,** a oneshot leaves the first lines of its answer, up to 10. They wake no
   agent. An interactive agent answers there as it does any question.
 - **On the Dashboard's Routines page** are the last 10 runs of each routine. `Enter`
   opens the whole answer, or the reason why it failed. While a run goes on, `Enter`
   goes to its agent.
+
+**What the agent says of its work.** RaptorPack asks it to end with a line such as `RESULT good:
+No outdated dependencies`. The mark of a done run then follows that line: `✓` for good,
+`✗` for bad and `■` for neutral. `ended without a result` means that the line is missing, so
+read the answer. The result is the agent's own claim, and RaptorPack doesn't check it.
+`raptorpack routine show` prints it too. A prompt that starts with `/` gets no such request.
 
 Older runs are deleted. The answers stay after the Hub has deleted its own files, and
 go when you delete the routine.
@@ -191,10 +197,13 @@ type into any pane, so it could also run these commands there as you. And a plai
 ## Permissions
 
 The agent runs with its own permissions, the same as when you start it yourself in that
-folder. RaptorPack adds none, and it never answers a permission question for you.
+folder. RaptorPack adds none. It answers no question for you unless you turned
+[Autopilot](../../README.md#autopilot) on, and never a permission prompt or a plan.
 
 - A oneshot has nobody to ask. Usually it goes without what its settings don't allow.
   So try a new routine once by hand.
+- **With `autopilot.all` on,** an interactive `claude` doesn't wait with its questions. It gets
+  the option that it recommends, also a merge, a push or a delete.
 - An interactive agent waits for you, and the routine shows `needs you`. A new
   `claude` or `grok` in a new folder first asks whether you trust the folder.
 - A `grok` oneshot in a folder that you haven't trusted runs without that project's own

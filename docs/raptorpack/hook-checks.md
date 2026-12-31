@@ -126,6 +126,19 @@ woken Claude, there is none until the turn ends.
 Known limit: after an update of RaptorPack, an idle Claude has no waiter until
 its next turn ends.
 
+**Its questions.** These need a sidecar or the Dashboard, so do them with your normal install.
+Say to Claude: "Ask me with your question tool which fruit I like, with two options."
+
+- **From a panel.** Click the question in OPEN, or press `Enter` on the Dashboard's card.
+  Answer in the float. Claude goes on with your answer.
+- **In the terminal.** Open the float, but answer in Claude's pane. The float says
+  `answered in the terminal`.
+- **`Esc` in the terminal.** The question leaves OPEN and the float closes.
+- **Autopilot.** Press `A` and ask for a question with a recommended option. After 10 seconds
+  Claude goes on with that one.
+- **A Claude that was open during `setup`.** Look whether its question opens a float without
+  a restart.
+
 ## Codex
 
 Codex's hooks take no text. They only tell the daemon Codex's session, so that
@@ -282,6 +295,10 @@ a plugin folder that no list has.
 | Claude Code | 10 quick wake-ups | 2.1.348 | 2026-12-16 | passed, 10 of 10 |
 | Claude Code | `/restart` | 2.1.348 | 2026-12-16 | passed |
 | Claude Code | An idle hour | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | A question from a panel | 2.1.358 | 2026-12-31 | passed with a hook of the same output, not with ours |
+| Claude Code | A question in the terminal, and `Esc` there | 2.1.358 | 2026-12-31 | checked what Claude's hooks do, not our float, see below |
+| Claude Code | Autopilot | | | not checked |
+| Claude Code | A question in a Claude that was open during `setup` | | | not checked |
 | Codex with `--no-daemon` | Before the first prompt | 0.178.0 | 2026-12-17 | with its pane focused nothing came until the first prompt, then it arrived through `codex queue`. Whether Codex answered wasn't noted |
 | Codex with `--no-daemon` | Idle | 0.178.0 | 2026-12-17 | arrives through `codex queue`, also while focused. Whether Codex answered wasn't noted |
 | Codex with `--no-daemon` | Busy | | | not checked |
@@ -309,6 +326,27 @@ a plugin folder that no list has.
 | Grok | End of a turn | 2.0.25 | 2026-12-27 | passed with a hook of the same output, not with ours |
 | Grok | Idle | 2.0.25 | 2026-12-27 | a request arrived as a typed line and was answered |
 | Grok | Subagent | | | not checked |
+
+### Claude Code 2.1.358
+
+How a hook can answer Claude's question, on 2026-12-31:
+
+- **`PermissionRequest` with the matcher `AskUserQuestion` runs beside the dialog,** which stays
+  usable in the terminal.
+- **This output answers it,** and Claude goes on. `updatedInput` is the `tool_input` as it came,
+  plus `answers`:
+
+  ```json
+  {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow",
+  "updatedInput":{"questions":[…],"answers":{"<question>":"<answer>"}}}}}
+  ```
+
+- Three questions in one call work, and so do a typed answer and several options as
+  `Apple, Plum`.
+- **After an answer in the terminal** Claude doesn't end the waiting hook. `PostToolUse` runs.
+- **After `Esc`** no hook runs at all: not `PostToolUse`, `PostToolUseFailure` or `Stop`. Only
+  the transcript tells.
+- The input of `PermissionRequest` has no `tool_use_id`.
 
 ### Codex 0.178.0
 

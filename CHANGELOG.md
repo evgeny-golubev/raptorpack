@@ -3,6 +3,56 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.9.0 — unreleased
+
+Answer Claude's questions from the sidecar and the Dashboard, let Autopilot answer them
+when you're away, and see how each handed-off task ended.
+
+### What to do
+
+1. **Make a copy first if you may want to go back.** 2.9 changes the database, and 2.8
+   then says "a newer RaptorPack wrote this database": its chats and Hub stop working.
+   The update itself keeps your chats and settings.
+
+   ```sh
+   cd ~/.local/state/raptorpack && sqlite3 raptorpack.db ".backup raptorpack-2.8.db"
+   ```
+
+   [How to go back](docs/raptorpack/developing.md#going-back-from-29-to-28)
+2. Run `raptorpack setup`. It installs a new hook for Claude's questions.
+3. Start your open Claude sessions again. One that runs may not have the new hook yet.
+
+### What changed
+
+- **On the Dashboard, `Enter` or a second click on a card that asks now opens the
+  question.** It went to the agent's pane before. `o` does that now.
+
+### What's new
+
+- **Answer Claude's questions in a float.** Click the question in OPEN, or press `Enter` on
+  it or on the agent's card. You can pick, tick several or type your own answer. Claude's
+  own dialog stays open, and the first answer wins. `Esc` leaves the question for later. The sidecar keeps its
+  selected agent when the float closes.
+  [How it works →](README.md#questions-and-autopilot)
+- **Autopilot.** It answers Claude's question with the option that Claude recommends when you
+  don't answer in 10 seconds. It's off until you switch it on, with `A` for one agent or
+  `autopilot.all` for all. **It takes a recommended merge, push or delete too.** Without a
+  recommended option it tells Claude to decide by itself. Permission prompts and plans
+  always wait for you. [How it works →](README.md#autopilot)
+- **Agents report their stage and result.** RaptorPack asks oneshots, interactive runs and
+  routines for them. You see them in the panels, `raptorpack hub status` and
+  `raptorpack routine show`. A run that stopped halfway now says `ended without a result`.
+  `--report=false` leaves the lines out of a `raptorpack hub run`.
+  [How it works →](README.md#hub)
+
+### Fixed
+
+- A quick `Enter` right after `↑` or `↓` in the sidecar could go to the agent that was selected
+  before.
+
+The ideas come from [agterm-hub](https://github.com/umputun/agterm-hub) (MIT). No code was
+copied. 2.9 needs Rex Server 1.1 or later, as 2.8.0 does.
+
 ## v2.8.2 — 2026-12-30
 
 - **An agent that another one runs in Hub is no longer in two boxes.** While an
