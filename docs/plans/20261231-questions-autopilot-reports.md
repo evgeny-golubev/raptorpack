@@ -172,11 +172,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 3
 
-- [ ] the sidecar's snapshot gets `ask` for the shown agent, and each Dashboard agent too: the held question's ID, its first question masked and cut, and how many there are
-- [ ] `Questions` leaves out the texts that `ask` has, so OPEN doesn't show them twice
-- [ ] a change of a held question writes the snapshots at once
-- [ ] write tests for: a held question, one without a hook (as today), its end, masking and limits
-- [ ] run tests - must pass
+- [x] the sidecar's snapshot gets `ask` for the shown agent, and each Dashboard agent too: the held question's ID, its first question masked and cut, and how many there are
+- [x] `Questions` leaves out the texts that `ask` has, so OPEN doesn't show them twice
+- [x] a change of a held question writes the snapshots at once
+- [x] write tests for: a held question, one without a hook (as today), its end, masking and limits
+- [x] run tests - must pass
 
 ### Task 6: Open the question float
 

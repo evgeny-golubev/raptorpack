@@ -180,6 +180,53 @@ func TestAnswerAndTerminal(t *testing.T) {
 	})
 }
 
+func TestAskForThePanels(t *testing.T) {
+	inQuestionTrial(t, "each change", func(t *testing.T, d *questionTrial) {
+		changes := 0
+		go d.watch(t.Context(), func() { changes++ })
+		synctest.Wait()
+		wants := func(what, id string) {
+			t.Helper()
+			synctest.Wait()
+			got := ""
+			if ask, texts := d.ask(d.who); ask != nil {
+				got = ask.ID
+				if ask.Count != 1 || len(texts) != 1 || texts[0] != "Which colour?" {
+					t.Errorf("%s: %+v, %q", what, ask, texts)
+				}
+			}
+			if got != id || changes == 0 {
+				t.Errorf("%s: %q after %d changes, want %q", what, got, changes, id)
+			}
+			changes = 0
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		d.holds(ctx, "q", time.Now().Unix())
+		wants("held", "q")
+		if ask, _ := d.ask(claude(2)); ask != nil {
+			t.Errorf("another process has %+v", ask)
+		}
+		cancel()
+		time.Sleep(d.limit + 2*time.Second)
+		wants("without its hook", "")
+		d.asks("q")
+		wants("its hook is back", "q")
+		sent := d.picks("q", 1)
+		wants("the answer is on its way", "q")
+		d.confirm("q")
+		uiMust(t, <-sent)
+		wants("answered", "")
+		d.asks("next")
+		wants("a newer one", "next")
+		d.toolRan(d.who, askTool)
+		wants("answered in the terminal", "")
+	})
+	var none *questions
+	if ask, texts := none.ask(claude(1)); ask != nil || texts != nil {
+		t.Errorf("without questions: %+v, %q", ask, texts)
+	}
+}
+
 func TestAnswerWithoutConfirmation(t *testing.T) {
 	inQuestionTrial(t, "the hook is gone", func(t *testing.T, d *questionTrial) {
 		d.asks("q")

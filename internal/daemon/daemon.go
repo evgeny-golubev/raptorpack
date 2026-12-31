@@ -139,6 +139,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	dash.woken, feed.dashboard = reading.woken, reading.woken
 	panelRoutines := newRoutineView(conversation, feed.refresh)
 	feed.routines, reading.routines = panelRoutines, panelRoutines
+	feed.asks, reading.asks = asked, asked
 	sidecars.handle(ctx, s)
 	scheduled.handleOpen(s, dash, sidecars)
 	strips := newPonds(sidecars, pondWoken)
@@ -162,6 +163,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { asked.run(ctx) })
+		following.Go(func() { asked.watch(ctx, feed.refresh) })
 		following.Go(func() { hubs.run(ctx) })
 		following.Go(func() { scheduled.run(ctx) })
 		following.Go(func() { panelRoutines.run(ctx) })

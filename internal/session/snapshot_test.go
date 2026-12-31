@@ -114,6 +114,34 @@ func TestFill(t *testing.T) {
 	}
 }
 
+func TestAsk(t *testing.T) {
+	state := transcript.NewState("claude")
+	state.LastText = transcript.Reply{Seq: 1, Text: "Which color?"}
+	state.Waiting = map[string]bool{"a": true, "b": true}
+	state.Tools = map[string]transcript.Tool{
+		"a": {Name: "AskUserQuestion", Input: transcript.ToolInput{Questions: []transcript.Question{
+			{Question: "Is TOKEN=abc\nright? "}, {Question: "Which color?"}, {Question: "Not in the held one?"},
+		}}},
+		"b": {Name: "ExitPlanMode", Input: transcript.ToolInput{Plan: "# Tabbed panel"}},
+	}
+	texts := []string{"Is TOKEN=abc\nright? ", "Which color?"}
+
+	var s Snapshot
+	s.Fill(nil, state)
+	s.SetAsk(nil, nil)
+	equal(t, "questions without an ask", len(sent(t, s).Questions), 5)
+	s.SetAsk(NewAsk("q", texts), texts)
+	got := sent(t, s)
+	equal(t, "the ask", *got.Ask, Ask{ID: "q", Text: "Is TOKEN=••• right?", Count: 2})
+	equal(t, "the other questions", strings.Join(got.Questions, "|"), "Not in the held one?|Plan awaiting approval: Tabbed panel")
+
+	long := NewAsk("q", []string{"\x1b[31m" + strings.Repeat("a ", 140) + "https://bot:" + strings.Repeat("s", 300) + "@git.example"})
+	hasnt(t, long.Text, "sss")
+	long = NewAsk("q", []string{strings.Repeat("é", 500)})
+	equal(t, "a long text", long.Text, strings.Repeat("é", maxText/2)+"…")
+	equal(t, "a long text in the JSON", sent(t, Snapshot{Ask: long}).Ask.Text, long.Text)
+}
+
 func TestAgentRunning(t *testing.T) {
 	for _, c := range []struct {
 		agent transcript.Agent

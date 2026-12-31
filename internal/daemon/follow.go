@@ -55,6 +55,7 @@ type follower struct {
 	send     func(snapshot json.RawMessage)
 	woken    chan struct{}
 	routines *routineView
+	asks     *questions // nil in most tests
 
 	mu       sync.Mutex
 	pinned   string // a block ID, or empty to follow the focus
@@ -78,6 +79,7 @@ type follower struct {
 
 	sentSettings []config.Item
 	sentRoutines []sessiontab.Routine
+	sentAsk      *sessiontab.Ask
 
 	said      tabTalk
 	saidAt    time.Time           // when it was last read
@@ -215,8 +217,9 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
+	ask, _ := f.shownAsk()
 	f.dirty = f.dirty || !reflect.DeepEqual(config.Items(f.settings()), f.sentSettings) ||
-		!slices.Equal(f.shownRoutines(), f.sentRoutines)
+		!slices.Equal(f.shownRoutines(), f.sentRoutines) || !reflect.DeepEqual(ask, f.sentAsk)
 	if !f.tab.active {
 		if f.sent == nil {
 			f.publish() // the Lua block counts a missing file as no daemon
@@ -705,7 +708,7 @@ func (f *follower) sendAt() time.Time {
 func (f *follower) publish() {
 	f.dirty, f.sentAt = false, time.Now()
 	s := f.snapshot()
-	f.sentSettings, f.sentRoutines = s.Settings, s.Routines
+	f.sentSettings, f.sentRoutines, f.sentAsk = s.Settings, s.Routines, s.Ask
 	// At once, since the Snapshot shares lists that the next reading changes.
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -777,6 +780,7 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	}
 	s.Error = m.problem()
 	s.Fill(m.session, state)
+	s.SetAsk(f.shownAsk())
 	s.Selected, s.Agent = m.pane.BlockID, agent.Kind(m.pane.Agent)
 	if m.session != nil {
 		s.Session = m.session.ID
@@ -832,6 +836,14 @@ func (f *follower) shownRoutines() []sessiontab.Routine {
 		return nil
 	}
 	return f.routines.inside(f.shown.folders)
+}
+
+// shownAsk is the held question of the selected agent, with the texts of all its questions.
+func (f *follower) shownAsk() (*sessiontab.Ask, []string) {
+	if f.shown == nil {
+		return nil, nil
+	}
+	return f.asks.ask(processIn(f.shown.pane))
 }
 
 func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running() }

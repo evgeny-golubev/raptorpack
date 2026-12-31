@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,7 @@ type followTrial struct {
 	talk    *talk
 	from    *sources
 	config  func() config.Config // the daemon's settings
+	asks    *questions
 	stop    context.CancelFunc
 
 	mu      sync.Mutex
@@ -138,6 +140,7 @@ func (f *followTrial) followWindow(window string) *follower {
 		f.sent = append(f.sent, sent)
 	})
 	f.stop = func() { cancel(); <-ended }
+	follower.asks = f.asks
 	go func() { follower.run(ctx); close(ended) }()
 	f.t.Cleanup(f.stop)
 	return follower
@@ -338,6 +341,45 @@ func TestFollowReplacedAgent(t *testing.T) {
 		if got := f.last(); got.Agent != agent.Codex {
 			t.Errorf("another kind: got %q", got.Agent)
 		}
+	})
+}
+
+func TestFollowHeldQuestion(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		texts := []wire.Question{{Text: "Is TOKEN=abc right?"}, {Text: "Which color?"}}
+		f.asks = newQuestions(nil, nil)
+		path := f.session(os.Getpid(), "paint it")
+		f.write(filepath.Base(path), fmt.Sprintf(`{"timestamp":%q,%s}`, followStamp(), callOf("a", texts)))
+		a, b := followAgent("a", os.Getpid()), followAgent("b", 2)
+		f.tab(true, "a", a, b)
+		follower := f.follow("side")
+		go f.asks.watch(t.Context(), func() { wake(follower.woken) })
+		// Not at a time when the follower looks anyway.
+		followWait(5*time.Second + 300*time.Millisecond)
+		wants := func(what string, ask *sessiontab.Ask, questions string) {
+			t.Helper()
+			if got := f.last(); !reflect.DeepEqual(got.Ask, ask) || strings.Join(got.Questions, "|") != questions {
+				t.Errorf("%s: %+v and %q, want %+v and %q", what, got.Ask, got.Questions, ask, questions)
+			}
+		}
+		const open = "Is TOKEN=••• right?|Which color?"
+		wants("without a hook", nil, open)
+
+		held := &sessiontab.Ask{ID: "q", Text: "Is TOKEN=••• right?", Count: 2}
+		go func() {
+			_, _ = f.asks.hold(t.Context(), processIn(a), wire.HookQuestion{ID: "q", Questions: texts}, time.Now().Unix())
+		}()
+		synctest.Wait()
+		wants("held", held, "")
+		f.tab(true, "b", a, b)
+		followWait(sendEvery)
+		wants("another agent", nil, "")
+		f.tab(true, "a", a, b)
+		followWait(time.Second + 300*time.Millisecond)
+		wants("the first one again", held, "")
+		f.asks.toolRan(processIn(a), askTool)
+		synctest.Wait()
+		wants("over, but not in the transcript yet", nil, open)
 	})
 }
 

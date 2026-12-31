@@ -60,20 +60,21 @@ type Agent struct {
 	Name      string     `json:"name,omitempty"` // in the conversation, such as claude-1
 	// Chat is the address of the tab in the conversation, or empty while that
 	// doesn't know the tab.
-	Chat    string   `json:"chat,omitempty"`
-	Title   string   `json:"title,omitempty"` // of its session, as ClipMasked has it
-	Task    string   `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
-	State   string   `json:"state"`           // what it reports, a rex.Pane… state other than unknown
-	Asked   int      `json:"asked,omitempty"` // open requests to it, as a session.Member has them
-	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
-	Updated int64    `json:"updated,omitempty"`
-	Model   string   `json:"model,omitempty"`
-	Effort  string   `json:"effort,omitempty"`
-	Used    *float64 `json:"used,omitempty"` // percent of the context window
-	Folder  string   `json:"folder,omitempty"`
-	Asks    bool     `json:"asks,omitempty"` // its last turn ended with a question
-	Runs    []Run    `json:"runs,omitempty"` // the oldest first
-	Order   int      `json:"order"`          // in Rex: by session, tab and pane
+	Chat    string       `json:"chat,omitempty"`
+	Title   string       `json:"title,omitempty"` // of its session, as ClipMasked has it
+	Task    string       `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
+	State   string       `json:"state"`           // what it reports, a rex.Pane… state other than unknown
+	Asked   int          `json:"asked,omitempty"` // open requests to it, as a session.Member has them
+	Msg     string       `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
+	Updated int64        `json:"updated,omitempty"`
+	Model   string       `json:"model,omitempty"`
+	Effort  string       `json:"effort,omitempty"`
+	Used    *float64     `json:"used,omitempty"` // percent of the context window
+	Folder  string       `json:"folder,omitempty"`
+	Asks    bool         `json:"asks,omitempty"` // its last turn ended with a question
+	Ask     *session.Ask `json:"ask,omitempty"`
+	Runs    []Run        `json:"runs,omitempty"` // the oldest first
+	Order   int          `json:"order"`          // in Rex: by session, tab and pane
 }
 
 // Run is a prompt and its turn. The times are in seconds since 1970.

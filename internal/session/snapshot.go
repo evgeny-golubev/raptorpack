@@ -70,6 +70,7 @@ type Snapshot struct {
 	Processes []transcript.BackgroundTask `json:"processes,omitempty"`
 
 	// OPEN.
+	Ask       *Ask              `json:"ask,omitempty"`       // see SetAsk
 	Questions []string          `json:"questions,omitempty"` // also plans to approve
 	Tasks     []transcript.Task `json:"tasks,omitempty"`     // unfinished ones
 
@@ -101,6 +102,27 @@ type Member struct {
 	Asked  int        `json:"asked,omitempty"` // open requests to it
 	Hub    bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
 	Asks   bool       `json:"asks,omitempty"`  // its last turn ended with a question. Only the selected one's is known
+}
+
+// Ask is a question of Claude that the user can answer from the panels.
+type Ask struct {
+	ID    string `json:"id"`
+	Text  string `json:"text"`  // of its first question, on one line and masked
+	Count int    `json:"count"` // of its questions
+}
+
+// NewAsk takes the texts of all its questions, at least one.
+func NewAsk(id string, texts []string) *Ask {
+	return &Ask{ID: id, Text: oneLine(texts[0], maxText), Count: len(texts)}
+}
+
+// SetAsk comes after Fill, as it takes the texts out of Questions. The ask can be nil.
+func (s *Snapshot) SetAsk(ask *Ask, texts []string) {
+	s.Ask = ask
+	for _, text := range texts {
+		masked := transcript.Mask(text)
+		s.Questions = slices.DeleteFunc(s.Questions, func(q string) bool { return q == masked })
+	}
 }
 
 // Routine is a saved prompt that starts on a schedule or by hand.
@@ -372,6 +394,11 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	s.Processes = limited(firstN(s.Processes, maxProcesses), func(p *transcript.BackgroundTask) {
 		*p = transcript.BackgroundTask{Name: cut(p.Name, maxText), At: p.At, Monitor: p.Monitor}
 	})
+	if s.Ask != nil {
+		ask := *s.Ask
+		short(&ask.Text)
+		s.Ask = &ask
+	}
 	s.Questions = limited(firstN(s.Questions, maxQuestions), func(q *string) { *q = cut(*q, maxQuestion) })
 	s.Tasks = limited(firstN(s.Tasks, maxTasks), func(t *transcript.Task) { short(&t.Text, &t.Status) })
 	s.Tests = limited(lastN(s.Tests, listed), func(t *transcript.TestRun) { short(&t.Command) })

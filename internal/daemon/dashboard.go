@@ -43,6 +43,7 @@ type dashboards struct {
 	opened   func() (startTab string, open bool, err error)
 	every    time.Duration
 	routines *routineView
+	asks     *questions // nil in most tests
 	woken    chan struct{}
 
 	// Only the goroutine of run touches these.
@@ -133,6 +134,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		sessions[p.BlockID] = known
 		a := dashboard.NewAgent(p, records, known.session)
 		a.Order, a.Name, a.Asked, a.Chat, a.Task = i, said.names[p.BlockID], said.asked[p.BlockID], said.addresses[p.TabID], said.tasks[p.BlockID]
+		a.Ask, _ = d.asks.ask(processIn(p))
 		shown.Agents = append(shown.Agents, a)
 		if s := known.session; s != nil && s.Transcript != "" {
 			paths[p.BlockID] = s.Transcript

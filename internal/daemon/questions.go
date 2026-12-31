@@ -14,6 +14,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -127,6 +128,44 @@ func (q *questions) startOf(ctx context.Context, pid int) int64 {
 func (q *questions) tell() {
 	close(q.news)
 	q.news = make(chan struct{})
+}
+
+func (q *questions) next() <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.news
+}
+
+// watch calls changed after each change, until ctx ends.
+func (q *questions) watch(ctx context.Context, changed func()) {
+	for news := q.next(); ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-news:
+			news = q.next() // before the call, so that no change is missed
+			changed()
+		}
+	}
+}
+
+// ask is the open question of this process for the panels, with the texts of all its
+// questions as they came, or nil. A nil q has none.
+func (q *questions) ask(who process) (*sessiontab.Ask, []string) {
+	if q == nil {
+		return nil, nil
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	one := q.held[who]
+	if one == nil || one.state != wire.QuestionOpen || one.lost {
+		return nil, nil
+	}
+	var texts []string
+	for _, text := range one.texts {
+		texts = append(texts, text.Text)
+	}
+	return sessiontab.NewAsk(one.id, texts), texts
 }
 
 // hold keeps the question until it has an answer or is over, or ctx ends.

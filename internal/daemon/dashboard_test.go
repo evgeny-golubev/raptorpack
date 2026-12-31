@@ -399,6 +399,38 @@ func TestDashboardAsked(t *testing.T) {
 	wants("one held and one answered", 2, 0)
 }
 
+func TestDashboardHeldQuestion(t *testing.T) {
+	isolate(t)
+	synctest.Test(t, func(t *testing.T) {
+		a, b := dashPane(agent.Claude, "a", os.Getpid(), "t1"), dashPane(agent.Claude, "b", 2, "t1")
+		d := newDashTrial(t, a, b)
+		d.status("a", `{"state":"blocked"}`)
+		d.status("b", `{"state":"idle"}`)
+		d.asks, d.every = newQuestions(nil, nil), time.Hour
+		go d.run(t.Context())
+		go d.asks.watch(t.Context(), func() { wake(d.woken) })
+		synctest.Wait()
+		if got := d.find("a").Ask; got != nil {
+			t.Errorf("without a hook: %+v", got)
+		}
+		question := wire.HookQuestion{ID: "q", Questions: []wire.Question{{Text: "Is TOKEN=abc\nright?"}, {Text: "When?"}}}
+		go func() { _, _ = d.asks.hold(t.Context(), processIn(a), question, time.Now().Unix()) }()
+		synctest.Wait()
+		want := sessiontab.Ask{ID: "q", Text: "Is TOKEN=••• right?", Count: 2}
+		if got := d.find("a").Ask; got == nil || *got != want {
+			t.Errorf("held: %+v, want %+v", got, want)
+		}
+		if got := d.find("b").Ask; got != nil {
+			t.Errorf("the other agent: %+v", got)
+		}
+		d.asks.toolRan(processIn(a), askTool)
+		synctest.Wait()
+		if got := d.find("a").Ask; got != nil {
+			t.Errorf("over: %+v", got)
+		}
+	})
+}
+
 func TestDashboardWithoutRex(t *testing.T) {
 	isolate(t)
 	pane := dashPane(agent.Claude, "a", 1, "t1")
