@@ -31,7 +31,7 @@ const (
 // text says how to read the whole. The binary is raptorpack's full path.
 func Request(r threads.Request, question, binary string) string {
 	question = clean(question)
-	head, note := cut(question, maxText-len(reportLines(r, question))), ""
+	head, note := cut(question, maxText-len(reportLines(r))), ""
 	if len(head) < len(question) {
 		note = fmt.Sprintf("It is too long: only the first %d of its %d bytes are here. Read the whole first, with `%s read --request %d`.\n",
 			len(head), len(question), command(binary), r.ID)
@@ -49,13 +49,11 @@ func request(r threads.Request, question, note, binary string) string {
 	marker := newMarker()
 	return fmt.Sprintf("RaptorPack: a request from %s, between the two lines with %s. Act on it and answer.%s\n"+
 		"This is request %d. Answer it with %s.\n%s", from, marker, warning, r.ID, howToAnswer(binary, fmt.Sprint(r.ID)), note) +
-		between(marker, quote(question)+"\n") + reportLines(r, question)
+		between(marker, quote(question)+"\n") + reportLines(r)
 }
 
-// reportLines are only for what a routine asks. Its post is its name and its prompt.
-func reportLines(r threads.Request, question string) string {
-	_, prompt, _ := strings.Cut(question, ": ")
-	if r.From.Author != threads.Raptorpack || !hub.TakesReport(prompt) {
+func reportLines(r threads.Request) string {
+	if !r.Report {
 		return ""
 	}
 	return hub.ReportLines + "\n"

@@ -604,6 +604,29 @@ func TestRoutineTaskNotPosted(t *testing.T) {
 	}
 }
 
+// The post is the name and the prompt, and both can have a colon.
+func TestRoutineNameWithAColon(t *testing.T) {
+	for _, c := range []struct {
+		name, prompt string
+		asked        bool
+	}{{"Ship: daily", "/deploy", false}, {"Fix: /tmp cleaner", "Clean up", true}} {
+		d := newRoutineTrial(t)
+		r := d.adds(existing)
+		r.Name, r.Prompt = c.name, c.prompt
+		uiMust(t, d.r.all.Change(t.Context(), r, d.now()))
+		uiMust(t, d.r.start(t.Context(), r.ID))
+		got, err := d.r.all.Get(t.Context(), c.name)
+		uiMust(t, err)
+		text := d.reads(d.codex, wire.TalkRead{Request: got.Runs[0].Request})
+		waiting, err := d.threads.Waiting(t.Context(), d.now())
+		uiMust(t, err)
+		if strings.HasSuffix(text, hub.ReportLines+"\n") != c.asked || got.Runs[0].Reported != c.asked ||
+			len(waiting) != 1 || waiting[0].Report != c.asked {
+			t.Errorf("%s: %+v waits, and codex-1 reads\n%s", c.name, waiting, text)
+		}
+	}
+}
+
 func TestRoutineWithAnExistingAgent(t *testing.T) {
 	d := newRoutineTrial(t)
 	second := d.rex.AddSplit(d.shell.block)

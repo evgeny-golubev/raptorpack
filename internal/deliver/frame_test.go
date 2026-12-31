@@ -72,18 +72,17 @@ func TestRequest(t *testing.T) {
 
 func TestRequestAsksForAReport(t *testing.T) {
 	for _, c := range []struct {
-		name   string
-		author threads.Author
-		text   string
-		want   bool
+		name string
+		text string
+		want bool
 	}{
-		{"a routine", threads.Raptorpack, "nightly: fix it", true},
-		{"a routine's long prompt", threads.Raptorpack, "nightly: " + strings.Repeat("a", 9000), true},
-		{"a routine's slash command", threads.Raptorpack, "nightly: /review", false},
-		{"an agent", threads.Agent, "nightly: fix it", false},
-		{"the user", threads.User, "nightly: fix it", false},
+		{"asked", "nightly: fix it", true},
+		{"a long prompt", "nightly: " + strings.Repeat("a", 9000), true},
+		{"not asked", "nightly: fix it", false},
 	} {
-		for _, framed := range []string{Request(from(c.author, ""), c.text, binary), WholeRequest(from(c.author, ""), c.text, binary)} {
+		asks := from(threads.Raptorpack, "")
+		asks.Report = c.want
+		for _, framed := range []string{Request(asks, c.text, binary), WholeRequest(asks, c.text, binary)} {
 			rest, asked := strings.CutSuffix(framed, hub.ReportLines+"\n")
 			if asked != c.want || strings.Contains(rest, "RESULT") {
 				t.Errorf("%s: it ends with %q", c.name, framed[max(0, len(framed)-600):])
@@ -182,7 +181,7 @@ func TestSizes(t *testing.T) {
 			t.Errorf("a request has %d bytes", len(got))
 		}
 		routine := from(threads.Raptorpack, "")
-		routine.ID = math.MaxInt64
+		routine.ID, routine.Report = math.MaxInt64, true
 		if got := Request(routine, "nightly: "+strings.Repeat("a", 200_000), path); len(got) > 9000 {
 			t.Errorf("a routine's request has %d bytes", len(got))
 		}

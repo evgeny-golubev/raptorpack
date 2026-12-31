@@ -42,6 +42,7 @@ type Request struct {
 	Changed int64 // when it got this state
 	Expires int64
 	Closed  bool // the agent asked isn't running. A Hub agent that still has to start isn't closed
+	Report  bool // a routine asks, and wants a report
 }
 
 // Waiting is a request to an agent that is in its pane, with what its delivery needs.
@@ -413,9 +414,10 @@ func loadRequests(ctx context.Context, tx *sql.Tx, where string, args ...any) ([
 	return load(ctx, tx, func(r *Request) []any {
 		return []any{
 			&r.ID, &r.Thread, &r.Post, &r.From.Author, &r.From.Member, &r.Member, &r.State, &r.Changed, &r.Expires, &r.Closed,
+			&r.Report,
 		}
 	}, `SELECT r.id, p.thread_id, r.post_id, p.author, coalesce(p.member_id, 0), r.member_id, r.state, r.changed_at, r.expires_at,
-			`+closed+`
+			`+closed+`, p.author = 'raptorpack' AND EXISTS (SELECT 1 FROM routine_runs WHERE request_id = r.id AND reported)
 		FROM requests r JOIN posts p ON p.id = r.post_id JOIN members m ON m.id = r.member_id JOIN tabs mt ON mt.id = m.tab_id
 		WHERE `+where+` ORDER BY r.id`, args...)
 }
