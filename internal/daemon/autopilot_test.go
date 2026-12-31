@@ -20,6 +20,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -42,13 +43,33 @@ type pilotTrial struct {
 	asleep time.Duration // so far
 }
 
+// newPilotAsks has Autopilot on for all agents.
+func newPilotAsks(t *testing.T, files agentFiles, status func() wire.Status) *questions {
+	q := newQuestions(files, status)
+	q.auto = pilotForAll(t)
+	return q
+}
+
+func pilotForAll(t *testing.T) *autopilot {
+	folder := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	path := filepath.Join(folder, "settings.toml")
+	uiMust(t, os.WriteFile(path, []byte(pilotAll), 0o600))
+	auto := newAutopilot(&settings{path: path, log: log, level: &slog.LevelVar{}}, uiLoad(t, filepath.Join(folder, "ui.json")), log)
+	auto.settings.load()
+	return auto
+}
+
+// secretChoice has two questions with a credential in the first one and in its answer.
+var secretChoice = []wire.Question{
+	{Text: "Is TOKEN=abc right?", Options: []wire.QuestionOption{{Label: "No"}, {Label: "TOKEN=xyz (Recommended)"}}},
+	{Text: "Which color?", Options: []wire.QuestionOption{{Label: "Red (Recommended)"}}},
+}
+
 func newPilotTrial(t *testing.T) *pilotTrial {
 	d := &pilotTrial{questionTrial: newQuestionTrial(t)}
 	d.pane = wire.AgentPane{BlockID: d.who.Block, Agent: "claude", PID: d.who.Agent.PID, Started: d.who.Agent.Started}
-	folder := t.TempDir()
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	auto := newAutopilot(&settings{path: filepath.Join(folder, "settings.toml"), log: log, level: &slog.LevelVar{}},
-		uiLoad(t, filepath.Join(folder, "ui.json")), log)
+	auto := pilotForAll(t)
 	auto.wall = func() time.Time {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -65,7 +86,6 @@ func newPilotTrial(t *testing.T) *pilotTrial {
 		return s
 	}
 	d.questions.mu.Unlock()
-	d.writes(pilotAll)
 	return d
 }
 
@@ -186,7 +206,7 @@ func TestAutopilotAnswers(t *testing.T) {
 		}
 		d.confirm("q")
 		d.wants("confirmed", "q", wire.QuestionAnswered)
-		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0] != (givenAnswer{time.Now(), "Which colour?", "Red"}) {
+		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0] != (sessiontab.Given{At: time.Now(), Question: "Which colour?", Answer: "Red"}) {
 			t.Errorf("given %+v", got)
 		}
 		d.isOn("afterwards", true)
@@ -209,8 +229,47 @@ func TestAutopilotAnswers(t *testing.T) {
 		d.answers("at the end", hook, decideYourself)
 		d.confirm("q")
 		synctest.Wait()
-		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0].answer != "decides itself" {
+		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0].Answer != "decides itself" {
 			t.Errorf("given %+v", got)
+		}
+	})
+}
+
+func TestAutopilotForThePanels(t *testing.T) {
+	inPilotTrial(t, "the clock", func(t *testing.T, d *pilotTrial) {
+		wants := func(what string, ends int64, answer string) {
+			t.Helper()
+			synctest.Wait()
+			if ask, _ := d.ask(d.who); ask == nil || ask.Ends != ends || ask.Answer != answer {
+				t.Errorf("%s: %+v, want %q at %d", what, ask, answer, ends)
+			}
+		}
+		d.hooks(t.Context(), "plain", append(slices.Clone(plainColour), recommendsRed...))
+		wants("no recommendation for one", time.Now().Unix()+10, "decides itself")
+		d.focus(true)
+		wants("the user came", 0, "")
+		uiMust(t, d.switchAutopilot(d.who, nil))
+		d.focus(false)
+		d.hooks(t.Context(), "both", append(slices.Clone(secretChoice[1:]), recommendsRed...))
+		wants("two answers", time.Now().Unix()+10, "Red; Red")
+		d.hooks(t.Context(), "secret", secretChoice)
+		wants("a credential in one", time.Now().Unix()+10, "TOKEN=••• Red")
+		time.Sleep(10 * time.Second)
+		wants("the answer is on its way", 0, "")
+	})
+	inPilotTrial(t, "only the latest answers stay", func(t *testing.T, d *pilotTrial) {
+		d.questions.mu.Lock()
+		for range maxGiven {
+			d.auto.given[d.who] = append(d.auto.given[d.who], sessiontab.Given{Question: "Old?"})
+		}
+		d.questions.mu.Unlock()
+		d.asksRed("q")
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		d.confirm("q")
+		synctest.Wait()
+		if got := d.autopilotOf(d.who).given; len(got) != maxGiven || got[maxGiven-1].Answer != "Red" {
+			t.Errorf("%d kept, the last %+v", len(got), got[len(got)-1])
 		}
 	})
 }

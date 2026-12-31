@@ -383,6 +383,79 @@ func TestFollowHeldQuestion(t *testing.T) {
 	})
 }
 
+func TestFollowAutopilot(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		a, b, codex := followAgent("a", os.Getpid()), followAgent("b", 2), followAgent("codex", 3)
+		codex.Agent = "codex"
+		f.asks = newPilotAsks(t, agentFiles{agent.Claude: f.adapter}, func() wire.Status {
+			return wire.Status{Rex: wire.RexStatus{Connected: true, InstanceID: "i1"}, Agents: []wire.AgentPane{a, b, codex}}
+		})
+		path := f.session(os.Getpid(), "paint it")
+		f.tab(true, "a", a, b, codex)
+		follower := f.follow("side")
+		go f.asks.watch(t.Context(), func() { wake(follower.woken) })
+		go f.asks.run(t.Context())
+		// Not at a time when the follower looks anyway.
+		followWait(5*time.Second + 300*time.Millisecond)
+		wants := func(what string, shown bool, members string) {
+			t.Helper()
+			synctest.Wait()
+			got, on := f.last(), []string{}
+			for _, m := range got.Members {
+				if m.Autopilot {
+					on = append(on, m.Block)
+				}
+			}
+			if got.Autopilot != shown || strings.Join(on, " ") != members {
+				t.Errorf("%s: %t for the shown one, and on for %q", what, got.Autopilot, on)
+			}
+		}
+		wants("on for all", true, "a b")
+		uiMust(t, f.asks.switchAutopilot(processIn(a), new(false)))
+		wants("off for the shown one", false, "b")
+		uiMust(t, f.asks.switchAutopilot(processIn(a), nil))
+		followWait(sendEvery)
+		wants("on again", true, "a b")
+
+		f.write(filepath.Base(path), fmt.Sprintf(`{"timestamp":%q,%s}`, followStamp(), callOf("q", secretChoice)))
+		followWait(time.Second + 300*time.Millisecond)
+		go func() {
+			_, _ = f.asks.hold(t.Context(), processIn(a), wire.HookQuestion{ID: "q", Questions: secretChoice}, time.Now().Unix())
+		}()
+		ends := time.Now().Add(10 * time.Second)
+		followWait(sendEvery)
+		held := sessiontab.Ask{ID: "q", Text: "Is TOKEN=••• right?", Count: 2, Ends: ends.Unix(), Answer: "TOKEN=••• Red"}
+		if got := f.last().Ask; got == nil || *got != held {
+			t.Errorf("a clock: %+v, want %+v", got, held)
+		}
+		sent := len(f.all())
+		followWait(9 * time.Second)
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots while the clock ran", n)
+		}
+		followWait(time.Until(ends) + sendEvery)
+		held.Ends, held.Answer = 0, ""
+		if got := f.last().Ask; got == nil || *got != held {
+			t.Errorf("its end: %+v, want %+v", got, held)
+		}
+		f.asks.confirm("q")
+		followWait(sendEvery)
+		got := f.last()
+		var log []string
+		for _, e := range got.Log[max(0, len(got.Log)-2):] {
+			log = append(log, e.Text)
+		}
+		if want := []string{"autopilot answered: Is TOKEN=••• right? → TOKEN=•••", "autopilot answered: Which color? → Red"}; got.Ask != nil || !slices.Equal(log, want) {
+			t.Errorf("answered: %+v, and LOG ends with %q", got.Ask, log)
+		}
+		f.tab(true, "b", a, b, codex)
+		followWait(sendEvery)
+		if got := f.last(); len(got.Log) != 0 || !got.Autopilot {
+			t.Errorf("another agent: %t with LOG %+v", got.Autopilot, got.Log)
+		}
+	})
+}
+
 func TestFollowHiddenTab(t *testing.T) {
 	inBubble(t, func(t *testing.T, f *followTrial) {
 		f.session(1, "one")

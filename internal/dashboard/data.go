@@ -58,6 +58,7 @@ type Agent struct {
 	Agent     agent.Kind `json:"agent"`
 	Hub       bool       `json:"hub,omitempty"`  // a Hub run's pane
 	Name      string     `json:"name,omitempty"` // in the conversation, such as claude-1
+	Autopilot bool       `json:"autopilot,omitempty"`
 	// Chat is the address of the tab in the conversation, or empty while that
 	// doesn't know the tab.
 	Chat    string       `json:"chat,omitempty"`

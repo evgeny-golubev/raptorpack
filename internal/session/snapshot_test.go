@@ -142,6 +142,34 @@ func TestAsk(t *testing.T) {
 	equal(t, "a long text in the JSON", sent(t, Snapshot{Ask: long}).Ask.Text, long.Text)
 }
 
+func TestAutopilot(t *testing.T) {
+	ask := NewAsk("q", []string{"Which token?"})
+	ask.SetClock(testNow, "TOKEN=abc\n\x1b[31mor none")
+	equal(t, "the clock", *sent(t, Snapshot{Ask: ask}).Ask, Ask{ID: "q", Text: "Which token?", Count: 1, Ends: testNow.Unix(), Answer: "TOKEN=••• or none"})
+	ask.SetClock(testNow, strings.Repeat("é", 500))
+	equal(t, "a long answer", sent(t, Snapshot{Ask: ask}).Ask.Answer, strings.Repeat("é", maxAutopilot/2)+"…")
+
+	state := transcript.NewState("claude")
+	state.Log = append(make([]transcript.LogEntry, 0, 9), transcript.LogEntry{Text: "no time"}, transcript.LogEntry{At: ago(20), Text: "old"}, transcript.LogEntry{At: ago(10), Text: "new"})
+	var s Snapshot
+	s.Fill(nil, state)
+	long := strings.Repeat("a ", 200)
+	s.AddGiven([]Given{
+		{At: testNow.Add(-time.Hour), Question: "First?", Answer: "Yes"},
+		{At: testNow.Add(-20 * time.Second), Question: "Is TOKEN=abc\nright?", Answer: "PASSWORD=hunter2"},
+		{At: testNow, Question: long, Answer: long},
+	})
+	var got []string
+	for _, e := range sent(t, s).Log {
+		got = append(got, e.Text)
+	}
+	cutLong := strings.Repeat("a ", maxAutopilot/2) + "…"
+	equal(t, "LOG", strings.Join(got, "|"), "no time|autopilot answered: First? → Yes|old|"+
+		"autopilot answered: Is TOKEN=••• right? → PASSWORD=•••|new|autopilot answered: "+cutLong+" → "+cutLong)
+	equal(t, "the state's own log", len(state.Log), 3)
+	equal(t, "its second entry", state.Log[1].Text, "old")
+}
+
 func TestAgentRunning(t *testing.T) {
 	for _, c := range []struct {
 		agent transcript.Agent

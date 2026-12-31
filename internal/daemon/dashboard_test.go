@@ -431,6 +431,40 @@ func TestDashboardHeldQuestion(t *testing.T) {
 	})
 }
 
+func TestDashboardAutopilot(t *testing.T) {
+	isolate(t)
+	synctest.Test(t, func(t *testing.T) {
+		a, b := dashPane(agent.Claude, "a", os.Getpid(), "t1"), dashPane(agent.Codex, "b", 2, "t1")
+		d := newDashTrial(t, a, b)
+		d.status("a", `{"state":"blocked"}`)
+		d.status("b", `{"state":"idle"}`)
+		path := d.write("a.jsonl", claudePrompt("paint it", 0), fmt.Sprintf(`{"timestamp":%q,%s}`, dashStamp(0), callOf("q", secretChoice)))
+		d.adapter.set(func() { d.adapter.sessions[os.Getpid()] = agent.Session{ID: "s", Transcript: path} })
+		d.asks, d.every = newPilotAsks(t, agentFiles{agent.Claude: d.adapter}, d.model.status), time.Hour
+		go d.run(t.Context())
+		go d.asks.run(t.Context())
+		go d.asks.watch(t.Context(), func() { wake(d.woken) })
+		synctest.Wait()
+		if !d.find("a").Autopilot || d.find("b").Autopilot {
+			t.Error("not only on for Claude")
+		}
+		go func() {
+			_, _ = d.asks.hold(t.Context(), processIn(a), wire.HookQuestion{ID: "q", Questions: secretChoice}, time.Now().Unix())
+		}()
+		synctest.Wait()
+		want := sessiontab.Ask{ID: "q", Text: "Is TOKEN=••• right?", Count: 2, Ends: time.Now().Unix() + 10, Answer: "TOKEN=••• Red"}
+		if got := d.find("a").Ask; got == nil || *got != want {
+			t.Errorf("a clock: %+v, want %+v", got, want)
+		}
+		uiMust(t, d.asks.switchAutopilot(processIn(a), new(false)))
+		synctest.Wait()
+		want.Ends, want.Answer = 0, ""
+		if got := d.find("a"); got.Autopilot || got.Ask == nil || *got.Ask != want {
+			t.Errorf("off: %t, %+v", got.Autopilot, got.Ask)
+		}
+	})
+}
+
 func TestDashboardWithoutRex(t *testing.T) {
 	isolate(t)
 	pane := dashPane(agent.Claude, "a", 1, "t1")

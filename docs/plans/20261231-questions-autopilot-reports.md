@@ -347,10 +347,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 13
 
-- [ ] `autopilot` on the agent, and in `ask` when the clock ends and the short text of what it will answer (`decides itself` without a recommendation)
-- [ ] LOG gets `autopilot answered: Which color? → Red` for each question, masked and cut, kept in memory while the process runs
-- [ ] write tests for: on, off, a clock, its end, LOG, a secret in the question
-- [ ] run tests - must pass
+- [x] `autopilot` on the agent, and in `ask` when the clock ends and the short text of what it will answer (`decides itself` without a recommendation)
+- [x] LOG gets `autopilot answered: Which color? → Red` for each question, masked and cut, kept in memory while the process runs
+- [x] write tests for: on, off, a clock, its end, LOG, a secret in the question
+- [x] run tests - must pass
 
 ### Task 15: Autopilot in the sidecar
 

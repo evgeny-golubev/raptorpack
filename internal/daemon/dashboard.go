@@ -135,6 +135,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		a := dashboard.NewAgent(p, records, known.session)
 		a.Order, a.Name, a.Asked, a.Chat, a.Task = i, said.names[p.BlockID], said.asked[p.BlockID], said.addresses[p.TabID], said.tasks[p.BlockID]
 		a.Ask, _ = d.asks.ask(processIn(p))
+		a.Autopilot = d.asks.autopilotOf(processIn(p)).on
 		shown.Agents = append(shown.Agents, a)
 		if s := known.session; s != nil && s.Transcript != "" {
 			paths[p.BlockID] = s.Transcript

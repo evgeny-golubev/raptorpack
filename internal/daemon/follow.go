@@ -80,6 +80,7 @@ type follower struct {
 	sentSettings []config.Item
 	sentRoutines []sessiontab.Routine
 	sentAsk      *sessiontab.Ask
+	sentPilots   map[string]autopilotShown
 
 	said      tabTalk
 	saidAt    time.Time           // when it was last read
@@ -219,7 +220,8 @@ func (f *follower) step(ctx context.Context) time.Time {
 	f.look(ctx, now)
 	ask, _ := f.shownAsk()
 	f.dirty = f.dirty || !reflect.DeepEqual(config.Items(f.settings()), f.sentSettings) ||
-		!slices.Equal(f.shownRoutines(), f.sentRoutines) || !reflect.DeepEqual(ask, f.sentAsk)
+		!slices.Equal(f.shownRoutines(), f.sentRoutines) || !reflect.DeepEqual(ask, f.sentAsk) ||
+		!reflect.DeepEqual(f.autopilots(), f.sentPilots)
 	if !f.tab.active {
 		if f.sent == nil {
 			f.publish() // the Lua block counts a missing file as no daemon
@@ -752,12 +754,15 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 		}
 	}
 	names := memberNames(f.said.members, here)
+	f.sentPilots = f.autopilots()
 	for _, p := range here {
 		m := f.members[p.BlockID]
 		shown := m.snapshot()
 		shown.Name, shown.Asked = names[p.BlockID], f.said.asked[p.BlockID]
 		shown.Hub = agent.IsHub(p.Label)
 		shown.Asks = m == f.shown && m.asks()
+		shown.Autopilot = f.sentPilots[p.BlockID].on
+		s.Autopilot = s.Autopilot || m == f.shown && shown.Autopilot
 		s.Members = append(s.Members, shown)
 	}
 	s.Talk = f.said.Talk
@@ -782,6 +787,7 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	s.Error = m.problem()
 	s.Fill(m.session, state)
 	s.SetAsk(f.shownAsk())
+	s.AddGiven(f.sentPilots[m.pane.BlockID].given)
 	s.Selected, s.Agent = m.pane.BlockID, agent.Kind(m.pane.Agent)
 	if m.session != nil {
 		s.Session = m.session.ID
@@ -845,6 +851,18 @@ func (f *follower) shownAsk() (*sessiontab.Ask, []string) {
 		return nil, nil
 	}
 	return f.asks.ask(processIn(f.shown.pane))
+}
+
+// autopilots is Autopilot of the agents in the tab and of the one shown, by block ID.
+func (f *follower) autopilots() map[string]autopilotShown {
+	pilots := map[string]autopilotShown{}
+	if f.shown != nil {
+		pilots[f.shown.pane.BlockID] = f.asks.autopilotOf(processIn(f.shown.pane))
+	}
+	for block, m := range f.members {
+		pilots[block] = f.asks.autopilotOf(processIn(m.pane))
+	}
+	return pilots
 }
 
 func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running() }

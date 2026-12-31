@@ -12,6 +12,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -24,6 +25,8 @@ const (
 	decidesItself = "decides itself" // decideYourself for the panels
 
 	clockGap = 10 * time.Second // of wall clock between two looks, after which the clocks start again
+
+	maxGiven = 50 // the answers kept of each agent, the latest
 )
 
 // autopilot answers a held question with what Claude recommends once its clock runs out.
@@ -34,7 +37,7 @@ type autopilot struct {
 	log      *slog.Logger
 	wall     func() time.Time // also goes on while the Mac sleeps, unlike Go's own
 	looked   time.Time
-	given    map[process][]givenAnswer
+	given    map[process][]sessiontab.Given
 }
 
 // clock never changes once it runs.
@@ -45,15 +48,17 @@ type clock struct {
 	short   []string // the answer to each question for the panels, not masked
 }
 
-// givenAnswer is one that Autopilot gave, not masked.
-type givenAnswer struct {
-	at               time.Time
-	question, answer string
+// inShort is the answers to all the questions in one text.
+func (c *clock) inShort() string {
+	if c.short[0] == decidesItself {
+		return decidesItself // which then counts for all of them
+	}
+	return strings.Join(c.short, "; ")
 }
 
 func newAutopilot(s *settings, ui *uiState, log *slog.Logger) *autopilot {
 	return &autopilot{
-		settings: s, ui: ui, log: log, given: map[process][]givenAnswer{},
+		settings: s, ui: ui, log: log, given: map[process][]sessiontab.Given{},
 		wall: func() time.Time { return time.Now().Round(0) },
 	}
 }
@@ -62,7 +67,7 @@ func newAutopilot(s *settings, ui *uiState, log *slog.Logger) *autopilot {
 type autopilotShown struct {
 	on    bool
 	clock *clock // nil while none runs
-	given []givenAnswer
+	given []sessiontab.Given
 }
 
 // autopilotOf is off for a nil q.
@@ -225,10 +230,12 @@ func (q *questions) answerItself(ctx context.Context, who process, one *question
 		}
 		q.mu.Lock()
 		defer q.mu.Unlock()
-		maps.DeleteFunc(q.auto.given, func(p process, _ []givenAnswer) bool { return ended(p) })
+		maps.DeleteFunc(q.auto.given, func(p process, _ []sessiontab.Given) bool { return ended(p) })
+		given := q.auto.given[who]
 		for i, text := range one.texts {
-			q.auto.given[who] = append(q.auto.given[who], givenAnswer{time.Now(), text.Text, c.short[i]})
+			given = append(given, sessiontab.Given{At: time.Now(), Question: text.Text, Answer: c.short[i]})
 		}
+		q.auto.given[who] = slices.Delete(given, 0, max(0, len(given)-maxGiven))
 		q.tell()
 	}()
 }

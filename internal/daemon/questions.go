@@ -171,7 +171,11 @@ func (q *questions) ask(who process) (*sessiontab.Ask, []string) {
 	for _, text := range one.texts {
 		texts = append(texts, text.Text)
 	}
-	return sessiontab.NewAsk(one.id, texts), texts
+	ask := sessiontab.NewAsk(one.id, texts)
+	if one.clock != nil {
+		ask.SetClock(one.clock.ends, one.clock.inShort())
+	}
+	return ask, texts
 }
 
 // hold keeps the question until it has an answer or is over, or ctx ends.

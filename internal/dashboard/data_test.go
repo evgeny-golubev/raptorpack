@@ -156,9 +156,9 @@ func TestSnapshotJSON(t *testing.T) {
 	data, err := json.Marshal(Snapshot{
 		Agents: []Agent{{
 			SessionID: "s1", Session: "work", TabID: "w1", Tab: "api", BlockID: "b1", Agent: agent.Claude, Hub: true,
-			Name: "claude-1", Chat: "api", Title: "title", Task: "task", State: "working", Msg: "msg", Updated: 7,
+			Name: "claude-1", Autopilot: true, Chat: "api", Title: "title", Task: "task", State: "working", Msg: "msg", Updated: 7,
 			Model: "Opus", Effort: "high", Used: used(40), Folder: "/src", Order: 3, Asked: 2, Asks: true,
-			Ask:  &session.Ask{ID: "q1", Text: "Which color?", Count: 3},
+			Ask:  &session.Ask{ID: "q1", Text: "Which color?", Count: 3, Ends: 12, Answer: "Red"},
 			Runs: []Run{{At: 1, Text: "run", MS: &ms, Last: true}},
 		}},
 		RunsRead: true, RunsCut: true, StartTab: "w1",
@@ -170,8 +170,8 @@ func TestSnapshotJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, "the JSON", string(data), `{"agents":[{"session_id":"s1","session":"work","tab_id":"w1","tab":"api","block_id":"b1",`+
-		`"agent":"claude","hub":true,"name":"claude-1","chat":"api","title":"title","task":"task","state":"working","asked":2,"msg":"msg",`+
-		`"updated":7,"model":"Opus","effort":"high","used":40,"folder":"/src","asks":true,"ask":{"id":"q1","text":"Which color?","count":3},"runs":[{"at":1,"text":"run","ms":5,"last":true}],"order":3}],`+
+		`"agent":"claude","hub":true,"name":"claude-1","autopilot":true,"chat":"api","title":"title","task":"task","state":"working","asked":2,"msg":"msg",`+
+		`"updated":7,"model":"Opus","effort":"high","used":40,"folder":"/src","asks":true,"ask":{"id":"q1","text":"Which color?","count":3,"ends":12,"answer":"Red"},"runs":[{"at":1,"text":"run","ms":5,"last":true}],"order":3}],`+
 		`"runs_read":true,"runs_cut":true,"chats":{"w1":{"chat":[{"post":9,"reply":true,"from":"you","to":"claude-1","asked":1,`+
 		`"state":"pending","at":8,"text":"why?"}],"earlier":2}},"start_tab":"w1"}`)
 }

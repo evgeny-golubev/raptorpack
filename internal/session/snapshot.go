@@ -33,6 +33,8 @@ type Snapshot struct {
 	Error   string     `json:"error,omitempty"`   // why the agent's files can't be read
 	Reading *int       `json:"reading,omitempty"` // percent, while a long transcript is first read
 
+	Autopilot bool `json:"autopilot,omitempty"` // on for the agent
+
 	// The main box.
 	Title       string             `json:"title,omitempty"`
 	Model       string             `json:"model,omitempty"` // as shown
@@ -102,6 +104,8 @@ type Member struct {
 	Asked  int        `json:"asked,omitempty"` // open requests to it
 	Hub    bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
 	Asks   bool       `json:"asks,omitempty"`  // its last turn ended with a question. Only the selected one's is known
+
+	Autopilot bool `json:"autopilot,omitempty"` // on for it
 }
 
 // Ask is a question of Claude that the user can answer from the panels.
@@ -109,11 +113,39 @@ type Ask struct {
 	ID    string `json:"id"`
 	Text  string `json:"text"`  // of its first question, on one line and masked
 	Count int    `json:"count"` // of its questions
+
+	// While Autopilot's clock runs: when it answers, and what, as Text is.
+	Ends   int64  `json:"ends,omitempty"`
+	Answer string `json:"answer,omitempty"`
 }
 
 // NewAsk takes the texts of all its questions, at least one.
 func NewAsk(id string, texts []string) *Ask {
 	return &Ask{ID: id, Text: oneLine(texts[0], maxText), Count: len(texts)}
+}
+
+// SetClock takes the short text of what Autopilot will answer, as it came.
+func (a *Ask) SetClock(ends time.Time, answer string) {
+	a.Ends, a.Answer = ends.Unix(), oneLine(answer, maxAutopilot)
+}
+
+// Given is an answer that Autopilot gave, not masked.
+type Given struct {
+	At               time.Time
+	Question, Answer string
+}
+
+// AddGiven comes after Fill, and puts the answers in LOG by their time.
+func (s *Snapshot) AddGiven(given []Given) {
+	s.Log = slices.Clone(s.Log) // it's the State's
+	for _, g := range given {
+		at, i := g.At.Unix(), len(s.Log)
+		for i > 0 && s.Log[i-1].At > at {
+			i--
+		}
+		text := "autopilot answered: " + oneLine(g.Question, maxAutopilot) + " → " + oneLine(g.Answer, maxAutopilot)
+		s.Log = slices.Insert(s.Log, i, transcript.LogEntry{At: at, Who: "main", Text: text})
+	}
 }
 
 // SetAsk comes after Fill, as it takes the texts out of Questions. The ask can be nil.
@@ -183,6 +215,8 @@ const (
 	maxText     = 300
 	maxQuestion = 1000 // shown whole, over several lines
 	maxAnswer   = 512  // as transcript cuts it
+
+	maxAutopilot = 120 // so that a question and its answer fit in a line of LOG
 
 	maxRunName   = 40
 	maxRunTask   = 120
@@ -397,6 +431,7 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	if s.Ask != nil {
 		ask := *s.Ask
 		short(&ask.Text)
+		ask.Answer = cut(ask.Answer, maxAutopilot)
 		s.Ask = &ask
 	}
 	s.Questions = limited(firstN(s.Questions, maxQuestions), func(q *string) { *q = cut(*q, maxQuestion) })
