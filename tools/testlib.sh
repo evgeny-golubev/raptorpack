@@ -331,6 +331,36 @@ stub_claude() {
 	# RP_STUB_WAITER=1 as well, it runs Claude's waiter hook instead, again and
 	# again, and appends what the waiter prints and "exit CODE" to $N/claude.wake.
 	# The loop has no word -p alone: the waiter would take it for claude -p.
+	#
+	# With RP_STUB_LOOP=1 that code can also ask the user as Claude does: `asks` with a
+	# call's ID and its questions, then `ran_question` and `gave_result` after an answer,
+	# or `esc_question`. They write what Claude writes to its transcript, and the output
+	# of the question's hook to $N/claude.answer. The hook's PID is in $N/claude.asking.
+	cat >"$N/claude.lib" <<'EOF' || exit 1
+transcript() {
+	printf '{"type":"%s","timestamp":"%s",%s}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$2" \
+		>>"$(echo "$HOME"/.claude/projects/*/"e2e-$$.jsonl")"
+}
+asks() {
+	input="{\"questions\":$2}"
+	transcript assistant "\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"AskUserQuestion\",\"input\":$input}]}"
+	printf '{"session_id":"e2e-%s","cwd":"%s","permission_mode":"default","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":%s}' \
+		$$ "$PWD" "$input" >"$n/claude.payload"
+	"$n/bin/raptorpack" hook claude question <"$n/claude.payload" >"$n/claude.answer" 2>&1 &
+	echo $! >"$n/claude.asking"
+}
+ran_question() {
+	printf '{"session_id":"e2e-%s","hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_use_id":"%s","tool_input":%s}' \
+		$$ "$1" "$input" | "$n/bin/raptorpack" hook claude post-tool
+}
+gave_result() {
+	transcript user "\"toolUseResult\":{\"answers\":{}},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$1\",\"content\":\"answered\"}]}"
+}
+esc_question() {
+	transcript user "\"toolUseResult\":\"User rejected tool use\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$1\",\"is_error\":true,\"content\":\"The user doesn't want to proceed with this tool use.\"}]}"
+	transcript user "\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user for tool use]\"}]}"
+}
+EOF
 	{
 		printf '#!/bin/bash\nn='%s'\n' "$N"
 		cat <<'EOF'
@@ -345,6 +375,7 @@ while [ -n "${RP_STUB_WAITER:-}" ]; do
 	echo "exit $?" >>"$n/claude.wake"
 	sleep 1
 done
+. "$n/claude.lib"
 while :; do
 	if [ -e "$n/claude.run" ]; then
 		code=$(cat "$n/claude.run")

@@ -331,7 +331,7 @@ smoke_setup_fresh() {
 	}
 	draw_sidecar || return 1
 
-	for hook in "claude wait" "claude post-tool"; do
+	for hook in "claude wait" "claude post-tool" "claude question"; do
 		grep -qF "'$RP' hook $hook" "$HOME/.claude/settings.json" || {
 			echo "no hook '$hook' in settings.json:" >&2
 			cat "$HOME/.claude/settings.json" >&2

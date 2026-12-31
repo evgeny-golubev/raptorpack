@@ -1755,6 +1755,156 @@ timing_e2e_dashboard() {
 	return "$ok"
 }
 
+QID=''
+FRUIT='[{"question":"Which fruit?","header":"Fruit","multiSelect":false,"options":[{"label":"Apple","description":"red"},{"label":"Plum","description":"blue"}]}]'
+MEAL='[{"question":"Which meal?","header":"Meal","multiSelect":false,"options":[{"label":"Lunch","description":"at noon"},{"label":"Dinner","description":"at night"}]},{"question":"Which sides?","header":"Sides","multiSelect":true,"options":[{"label":"Rice","description":"white"},{"label":"Beans","description":"black"},{"label":"Corn","description":"yellow"}]}]'
+
+# claude-1 asks the questions $2 in its call $1; $3 is what the panels then show of them.
+# Sets QID, and FORM to the float that a click on the question in the sidecar opens.
+claude_asks() {
+	# The float gives the focus back at its end, and the sidecar follows it.
+	rx focus -s "$T" "$TCLAUDE" >/dev/null && "$RP" select --sidecar "$TSIDE" --agent "$TCLAUDE" || return 1
+	as_claude "asks $1 '$2'" || return 1
+	within 100 ask_fed "$3" || question_refused "the sidecar's snapshot has no question '$3'" || return 1
+	wait_capture "$TSIDE" "? ${3%% +*}" || question_refused "the sidecar doesn't show it" || return 1
+	within 100 tfeed_drawn || question_refused "the sidecar draws an old snapshot" || return 1
+	click_text "$TSIDE" "? ${3%% +*}" || return 1
+	within 100 question_open || question_refused "a click on it opens no float" || return 1
+	rx block call -b "$FORM" resize '{"columns":80,"rows":30}' >/dev/null || return 1
+	wait_capture "$FORM" "${3%% +*}" || question_refused "the float doesn't show it"
+}
+
+# Snapshot $TFEED has the question $1, with " +N" for N more in the call.
+ask_fed() {
+	QID=$(snap_get "$TFEED" '$s->{data}{ask}{id}') && [ -n "$QID" ] &&
+		[ "$(snap_get "$TFEED" 'my $a = $s->{data}{ask}; $a->{text} . ($a->{count} > 1 ? " +" . ($a->{count} - 1) : "")')" = "$1" ]
+}
+
+question_open() {
+	FORM=$(flavored "$T" dev.raptorpack.question | cut -d' ' -f1) && [ -n "$FORM" ]
+}
+
+question_refused() {
+	echo "$1; its hook printed: $(cat "$N/claude.answer"); the snapshot has: $(snap_get "$TFEED" 'encode_json($s->{data}{ask} || {})')" >&2
+	rx capture -b "$TSIDE" >&2
+	! question_open || rx capture -b "$FORM" >&2
+	return 1
+}
+
+hook_waits() {
+	kill -0 "$(cat "$N/claude.asking")" 2>/dev/null
+}
+
+hook_ended() {
+	! hook_waits
+}
+
+no_ask() {
+	[ -z "$(snap_get "$TFEED" '$s->{data}{ask}{id}')" ]
+}
+
+# After $1 the float and the question's hook are gone, and so is the question.
+question_ends() {
+	within 100 has_blocks "$T" dev.raptorpack.question 0 || question_refused "the float stayed after $1" || return 1
+	within 100 hook_ended || question_refused "the hook still waits after $1" || return 1
+	within 100 no_ask || question_refused "the sidecar's snapshot still has the question after $1"
+}
+
+# After $1 the hook gave Claude nothing.
+no_answer() {
+	question_ends "$1" || return 1
+	[ ! -s "$N/claude.answer" ] || question_refused "the hook printed something after $1"
+}
+
+# The hook allows the call with its questions $1 as they came and the answers $2.
+hook_answered() {
+	perl -MJSON::PP -e 'my $j = JSON::PP->new->canonical; local $/;
+		my $got = eval { $j->decode(<STDIN>) } or die "no JSON from the hook: $@";
+		my %input = (questions => $j->decode($ARGV[0]), answers => $j->decode($ARGV[1]));
+		my $want = { hookSpecificOutput => { hookEventName => "PermissionRequest",
+			decision => { behavior => "allow", updatedInput => \%input } } };
+		$_ = $j->encode($_) for $got, $want;
+		$got eq $want or die "the hook printed\n$got\nnot\n$want\n"' "$1" "$2" <"$N/claude.answer"
+}
+
+dashboard_asks() {
+	[ "$(snap_get "$SNAP/dashboard" 'join ",", map { "$_->{name} $_->{ask}{id} $_->{ask}{text}" } grep { $_->{ask} } @{ $s->{data}{agents} || [] }')" = "claude-1 $QID $1" ]
+}
+
+# Both panels have the question, and the answers from the float reach Claude.
+smoke_e2e_question_answer() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	claude_asks ask1 "$MEAL" "Which meal? +1" || return 1
+
+	"$RP" dashboard --tab --for "$TCLAUDE" || return 1
+	within 50 one_dashboard tiled || dashboard_refused "no Agent Dashboard in a tab" || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":100}' >/dev/null || return 1
+	within 100 dashboard_asks "Which meal?" || dashboard_refused "the Dashboard's snapshot has no question of claude-1" || return 1
+	wait_capture "$DASH" "? Which meal?" || dashboard_refused "the Dashboard doesn't show the question" || return 1
+	close_dashboards
+
+	press "$T" "$FORM" arrow_down || return 1
+	press "$T" "$FORM" enter || return 1
+	wait_capture "$FORM" "Which sides?" || question_refused "Enter doesn't go to the second question" || return 1
+	press "$T" "$FORM" space ' ' || return 1
+	for _ in 1 2; do press "$T" "$FORM" arrow_down || return 1; done
+	press "$T" "$FORM" space ' ' || return 1
+	press "$T" "$FORM" enter || return 1
+	question_ends "the answer" || return 1
+	hook_answered "$MEAL" '{"Which meal?":"Dinner","Which sides?":"Rice, Corn"}' || return 1
+	as_claude "ran_question ask1; gave_result ask1"
+}
+
+# An answer in the terminal, of which PostToolUse tells, and Esc, of which only the
+# transcript tells.
+smoke_e2e_question_terminal() {
+	[ -n "$QID" ] || {
+		echo "skipped: smoke_e2e_question_answer did not pass" >&2
+		return 1
+	}
+	claude_asks ask2 "$FRUIT" "Which fruit?" || return 1
+	hook_waits || question_refused "the hook doesn't wait" || return 1
+	as_claude "ran_question ask2" || return 1
+	no_answer "an answer in the terminal" || return 1
+	as_claude "gave_result ask2" || return 1
+
+	claude_asks ask3 "$FRUIT" "Which fruit?" || return 1
+	hook_waits || question_refused "the hook doesn't wait" || return 1
+	as_claude "esc_question ask3" || return 1
+	no_answer "Esc"
+}
+
+# A new daemon has the same question, and takes the answer from the same float.
+smoke_e2e_question_restart() {
+	[ -n "$QID" ] || {
+		echo "skipped: smoke_e2e_question_answer did not pass" >&2
+		return 1
+	}
+	claude_asks ask4 "$FRUIT" "Which fruit?" || return 1
+	asked=$QID float=$FORM
+	OLD=$(daemon_pids)
+	"$RP" daemon stop || return 1
+	within 100 new_daemon || {
+		echo "no new daemon within 10 s" >&2
+		return 1
+	}
+	within 100 question_known "$asked" || question_refused "the new daemon doesn't know question $asked" || return 1
+	within 100 ask_fed "Which fruit?" && [ "$QID" = "$asked" ] || question_refused "the snapshot has question $QID, not $asked" || return 1
+	question_open && [ "$FORM" = "$float" ] || question_refused "the float is ${FORM:-gone}, not $float" || return 1
+	press "$T" "$FORM" arrow_down || return 1
+	press "$T" "$FORM" enter || return 1
+	question_ends "the answer" || return 1
+	hook_answered "$FRUIT" '{"Which fruit?":"Plum"}' || return 1
+	as_claude "ran_question ask4; gave_result ask4"
+}
+
+question_known() {
+	"$RP" question show "$1" 2>/dev/null | json_get '$v->{state}' | grep -qx open
+}
+
 RS='' RPANE='' RFRONT='' RRUN=''
 
 # Runs raptorpack with the arguments given as the user does in pane $RPANE: a
@@ -2862,6 +3012,9 @@ guarded timing_e2e_hub
 guarded smoke_e2e_dashboard
 guarded smoke_e2e_dashboard_message
 guarded timing_e2e_dashboard
+guarded smoke_e2e_question_answer
+guarded smoke_e2e_question_terminal
+guarded smoke_e2e_question_restart
 guarded smoke_e2e_routine_agent
 guarded smoke_e2e_routine_oneshot
 guarded smoke_e2e_routine_open

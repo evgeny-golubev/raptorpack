@@ -266,10 +266,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 2, Task 9
 
-- [ ] the stub Claude runs the question hook with a payload like the real one, and writes the transcript lines that the real one writes
-- [ ] a real daemon and a throwaway Rex Server: an answer from the float reaches the hook's output; an answer in the terminal and Esc close the float; a daemon restart keeps the question
-- [ ] setup and uninstall with the new hook in a throwaway HOME
-- [ ] run `make check-e2e` and `make check-setup` - must pass
+- [x] the stub Claude runs the question hook with a payload like the real one, and writes the transcript lines that the real one writes
+- [x] a real daemon and a throwaway Rex Server: an answer from the float reaches the hook's output; an answer in the terminal and Esc close the float; a daemon restart keeps the question
+- [x] setup and uninstall with the new hook in a throwaway HOME
+- [x] run `make check-e2e` and `make check-setup` - must pass
 
 ### Task 11: Autopilot's settings
 
