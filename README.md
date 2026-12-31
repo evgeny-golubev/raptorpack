@@ -135,7 +135,7 @@ The list has the items' titles, such as "Codex hooks" for `hooks-codex`. With
 | Item | What it installs |
 | --- | --- |
 | `rex-plugin` | The Rex plugin in `~/.config/rex/extensions/raptorpack/`, and a marked block in `~/.config/rex/init.lua` that loads it. It starts the daemon, draws the sidecar, the Dashboard and the pond, and adds the palette actions |
-| `hooks-claude`, `hooks-codex`, `hooks-agy`, `hooks-pi`, `hooks-opencode`, `hooks-grok` | The agents' hooks, so a question from another agent reaches them |
+| `hooks-claude`, `hooks-codex`, `hooks-agy`, `hooks-pi`, `hooks-opencode`, `hooks-grok` | The agents' hooks, so a question from another agent reaches them. With `hooks-claude` you can also answer [Claude's own questions](#questions-and-autopilot) from the panels |
 | `statusline-claude`, `statusline-agy` | A status line that gives the sidecar the model, context and limits. With a status line of your own, setup shows the one line to add to it |
 | `pi-status` | A Pi extension that tells Rex and the sidecar Pi's session and state |
 | `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-grok` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub. Grok also reads those of the Claude Code plugin, so with that one `skills-grok` isn't offered |
@@ -486,6 +486,7 @@ A float then asks one question at a time:
 | `Enter` | Take it and go on. After the last question it sends your answers |
 | `Space` | Tick an option, when you can choose several |
 | `Backspace` | Go back to the question before |
+| `PgUp` `PgDn` | Scroll a long question |
 | `Esc` | Close the float. Nothing is sent, and the question stays open |
 
 To answer in your own words, pick **Type something else**. If you answer in Claude's pane
@@ -521,7 +522,8 @@ keeps the answers that Autopilot gave.
 - **To take over,** open the float or go to the agent's pane. The countdown stops, and
   Autopilot is off for that agent until you switch it on again.
 - **If you're in its pane already,** the countdown goes on. Answer there in time, or press
-  `A` in a panel.
+  `A` in a panel. The same goes when you switch to its session in Rex and land in its pane
+  at once. Going there from a panel does stop it.
 - **Permission prompts and plans always wait for you.**
 
 Agents can't switch Autopilot with these commands. That guards against mistakes, but it's

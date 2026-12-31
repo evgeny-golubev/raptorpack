@@ -302,14 +302,14 @@ shows what was asked.
   error. `Dashboard ↗` in its title opens the Dashboard, see "Stage 5".
 
 **Held requests in OPEN.** `talk.held` has the whole tab's held requests, at
-most 10. OPEN shows the ones the shown member holds, first, as `? <name> holds
-request N from <from>: <why>`, wrapped.
+most 10. OPEN shows the ones the shown member holds as `? <name> holds request N from
+<from>: <why>`, wrapped. They come first, but after Claude's own question, see "2.9".
 
 **Keys and clicks.** Down from the shown member walks into its held rows, one
 at a time, with no CLI call, and past the last one picks the next member with
-`select`. Up walks back. This works with one member too. The selected held row
-is reversed. The selection is local, and clears when its request leaves the
-snapshot or another member is picked.
+`select`. Up walks back. "2.9" has the whole order. This works with one member
+too. The selected held row is reversed. The selection is local, and clears when
+its request leaves the snapshot or another member is picked.
 
 - Enter or a click on a held row asks for the answer with `self:input`, then
   runs `raptorpack answer --sidecar <block> -- N TEXT`. An empty text runs
@@ -408,8 +408,8 @@ has a running oneshot, the daemon reads the runs again every 2 s. Ended runs
 keep their answer or error. Partners and interactive runs have no `output`.
 
 **Keys and clicks.** The selection walks in screen order: from the shown member
-down into its run rows, then its held rows, then the next member with `select`.
-Up walks back. Walking runs nothing. It walks the run IDs in AGENTS' order, not
+down into its run rows, then its question and its held rows, then the next member with
+`select`. Up walks back. Walking runs nothing. It walks the run IDs in AGENTS' order, not
 the drawn rows, so runs scrolled off the screen stay reachable, and none while
 AGENTS is folded. Only one run or held request is selected at a time. The
 selection clears when the run leaves AGENTS or another member is picked. While
@@ -1030,14 +1030,15 @@ closes it. In the sidecar, focus on it doesn't change the selected agent.
 
 **In the snapshots,** `ask` has the ID, the first question, masked and cut, and how many there
 are. OPEN leaves these questions out of its others. Without the hook a question shows as
-before and can't be opened.
+before and can't be opened. `↑` and `↓` in the sidecar go from an agent through its runs, its
+question, its held requests and the routines.
 
 ### Autopilot
 
-`internal/daemon/autopilot.go` runs a clock for each held question whose Claude is on Autopilot. The switch
-of one agent, on or off, counts more than `autopilot.all`. It's in `ui.json` by pane and
-process, so a new Claude in the same pane doesn't have it, and a restart of Rex Server
-forgets it.
+`internal/daemon/autopilot.go` runs a clock for each held question whose Claude is on
+Autopilot. The switch of one agent, on or off, counts more than `autopilot.all`. It's in
+`ui.json` by pane and process, so a new Claude in the same pane doesn't have it, and a restart
+of Rex Server forgets it.
 
 **What it answers.** An option whose label ends with `(Recommended)`, or all such options of a
 multiple choice. When a question of the call has none, all of them get one text: decide it
@@ -1046,17 +1047,24 @@ deploy, nor anything else that needs the user's yes. That is only a request to C
 
 **When the clock doesn't run,** or stops:
 
-- The user opened the float, answered, or came to the pane. This also switches Autopilot off
-  for the agent. Each change of the focus counts, so a short visit isn't missed.
+- The user opened the float or came to the pane. This also switches Autopilot off for the
+  agent. Each change of the focus counts, so a short visit isn't missed, and so does
+  `raptorpack focus`, which the panels run to go to a pane.
+- The user answered. That is only for this question.
 - The daemon isn't connected to Rex, since then nobody can tell whether the user came.
 - The settings file has an error. Autopilot is then off for every agent.
 - Autopilot has answered this question once already, and the answer didn't arrive. The
   question is then the user's.
 
+An answer that the hook hasn't taken yet is taken back when the user comes or switches
+Autopilot off. The question is then the user's too.
+
 **Its limits:**
 
 - A pane that had the focus when the question came doesn't stop the clock. The daemon can't
   tell whether somebody sits there. Going away and coming back does.
+- Each session has a focus of its own, and Rex doesn't tell which session Rex.app shows. So
+  switching to the agent's session in Rex itself isn't noticed when its pane has the focus there.
 - The clocks are only in memory. They start again from the full wait after a restart of the
   daemon, after a change of `autopilot.seconds`, and when more than 10 seconds of wall clock
   passed between two looks, as after the Mac slept.
@@ -1085,12 +1093,13 @@ RESULT <good|bad|neutral>: <text>
   command's arguments. `--report=false` leaves them out. `review-with.sh` uses it, since its
   answer must be exact.
 - **What counts.** The last STAGE line of the turn. A RESULT line only as the last line of the
-  whole answer or of the turn's last message. A line in a code fence never counts, nor does one with a list
-  mark, bold or a code span.
+  whole answer or of the turn's last message. A line in a code fence never counts, nor does
+  one with a list mark, bold or a code span.
 - **Where it's kept.** Step 4 of `internal/store` adds `reported`, `result` and `result_text` to
   `hub_runs` and `routine_runs`. So 2.8 can't open the database any more. Stages aren't saved.
 - **`ended without a result`** is for a run that was asked, is done and gave none. A run that
-  failed says why instead.
+  failed says why instead. An interactive run whose transcript the daemon could never read, as
+  when it ended while no daemon ran, isn't marked.
 - **What is read.** The daemon reads a oneshot's result from the end of its saved answer, and an
   interactive run's from its transcript after each turn. While a sidecar's tab is shown, it also
   reads the transcripts of the tab's Hub agents, once a second each, beside that of the
@@ -1460,7 +1469,7 @@ Fields are only ever added, and unknown ones are ignored.
 | --- | --- | --- |
 | `status` | `own_states`: also read the agents' own files, for the states that Rex doesn't know and for a question to the user | `version`, `rex`, `agents` |
 | `stop` | | None. Never changes, since a daemon of another version has to know it |
-| `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
+| `hook_claim` | `agent`, `pid`, `started`, `event`, and `tool` from Claude's `post-tool` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |
 | `hook_confirm` | `claim` | None |
 | `hook_session` | As `hook_claim`, and `session_id` | None. For Codex, whose hooks take no text: the session that `codex queue` can wake |
@@ -1549,9 +1558,10 @@ look at first, as it does when the connection was lost during a change.
   seconds, when something changed. The daemon builds data, and the block builds
   rows from it at its own width. Clocks move in the block, without a snapshot.
 - Only the selected agent of each tab with a sidecar or a pond has its transcript read
-  in full, and the tab's Hub agents theirs for their reports. For the tab's other agents the adapter reads the session: title, model,
-  context and whether it's working, which also fills in for an unknown Rex state. An
-  open Dashboard reads every agent's transcript, for its runs of the last hour.
+  in full, and the tab's Hub agents theirs for their reports. For the tab's other agents
+  the adapter reads the session: title, model, context and whether it's working, which
+  also fills in for an unknown Rex state. An open Dashboard reads every agent's
+  transcript, for its runs of the last hour.
 
 **How often it reads:**
 
@@ -2117,7 +2127,7 @@ new or changed in 2.5:
 | --- | --- |
 | `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, since 2.5 with rex-crab-pond's, see Moving from 1.x |
 | `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and a marked block with the same `require` at the end of `init.lua`. 2.0's `~/.config/rex/raptorpack.lua` goes |
-| `hooks-claude` | `SessionStart`, `Stop` and `PostToolUse` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
+| `hooks-claude` | `SessionStart`, `Stop`, `PostToolUse`, and `PermissionRequest` for `AskUserQuestion`, in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `hooks-codex` | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` in `$CODEX_HOME` or `~/.codex` |
 | `hooks-agy` | The named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` |
 | `hooks-pi` | `extensions/raptorpack.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |

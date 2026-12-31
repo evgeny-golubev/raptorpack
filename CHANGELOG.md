@@ -12,10 +12,12 @@ when you're away, and see how each handed-off task ended.
 
 1. **Make a copy first if you may want to go back.** 2.9 changes the database, and 2.8
    then says "a newer RaptorPack wrote this database": its chats and Hub stop working.
-   The update itself keeps your chats and settings.
+   2.8 also refuses settings with an `[autopilot]` table. The update itself keeps your
+   chats and settings.
 
    ```sh
    cd ~/.local/state/raptorpack && sqlite3 raptorpack.db ".backup raptorpack-2.8.db"
+   cp ~/.config/raptorpack/config.toml ~/.config/raptorpack/config-2.8.toml   # if you have one
    ```
 
    [How to go back](docs/raptorpack/developing.md#going-back-from-29-to-28)
@@ -31,8 +33,8 @@ when you're away, and see how each handed-off task ended.
 
 - **Answer Claude's questions in a float.** Click the question in OPEN, or press `Enter` on
   it or on the agent's card. You can pick, tick several or type your own answer. Claude's
-  own dialog stays open, and the first answer wins. `Esc` leaves the question for later. The sidecar keeps its
-  selected agent when the float closes.
+  own dialog stays open, and the first answer wins. `Esc` leaves the question for later. The
+  sidecar keeps its selected agent when the float closes.
   [How it works →](README.md#questions-and-autopilot)
 - **Autopilot.** It answers Claude's question with the option that Claude recommends when you
   don't answer in 10 seconds. It's off until you switch it on, with `A` for one agent or
