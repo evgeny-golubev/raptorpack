@@ -564,6 +564,19 @@ function tests.up_down_pick_members_and_wrap()
 	equal(b.cache.picked, nil, "the picked member left the tab: the pick clears")
 end
 
+function tests.a_snapshot_written_before_the_answer_keeps_the_pick()
+	local b = three_agents()
+	press(b, "down")
+	publish(12, 102, function(env)
+		env.data = real.json.decode(real.json.encode(b.cache.env.data))
+	end)
+	run()
+	poll()
+	equal(b.cache.picked, "block:3", "read after the answer, but written before it")
+	select_snapshot(13, "block:2")
+	equal(b.cache.picked, nil, "written after the answer")
+end
+
 function tests.quick_selects_run_in_order()
 	local b = three_agents()
 	press(b, "down")

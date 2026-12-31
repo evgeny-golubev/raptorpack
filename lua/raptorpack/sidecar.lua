@@ -4,7 +4,8 @@
 -- by id in self.state.folded and the scroll offset in self.state.scroll; the
 -- Settings page or the help shows while self.cache.page is set. self.cache.picked is the
 -- member just picked, until a snapshot selects it or lacks it, its select
--- fails, or a snapshot comes after its select's answer (self.cache.answered).
+-- fails, or a snapshot is written after its select's answer, when the last one
+-- written was self.cache.answered.
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
 -- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua), and the
@@ -329,7 +330,8 @@ local function poll(self)
 		refresh_tabs(self)
 		local picked = self.cache.picked
 		local selected = view.data(self.cache.env).selected
-		if picked == selected or picked == self.cache.answered or not listed(self, picked) then
+		local later = self.cache.answered and self.cache.env.seq > self.cache.answered
+		if picked == selected or later or not listed(self, picked) then
 			self.cache.picked = nil
 		end
 		drop_hidden(self)
@@ -450,7 +452,8 @@ local function pick(self, agent, list)
 			return
 		end
 		if ok then
-			self.cache.answered = agent
+			-- Not the last one read: a poll can be behind the file.
+			self.cache.answered = snap.read_seq(path(self) .. ".seq") or 0
 		else
 			self.cache.picked = nil
 			self:redraw()
