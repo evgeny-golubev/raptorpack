@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -17,7 +18,8 @@ func TestQuestion(t *testing.T) {
 	show := []string{"question", "show", "q1"}
 	answer := []string{"question", "answer", "q1", "--answers", `[{"options":[1,3]},{"text":"a \"plum\""}]`}
 	ask := []string{"question", "ask", "q1", "--block", "block:2"}
-	for _, args := range [][]string{show, answer, ask} {
+	toggle := []string{"question", "autopilot", "toggle", "--agent", "block:2"}
+	for _, args := range [][]string{show, answer, ask, toggle} {
 		talkHere("", args...).want(t, "no daemon", 1, "raptorpack question "+args[1]+": the RaptorPack daemon isn't running\n")
 	}
 
@@ -85,6 +87,58 @@ func TestQuestion(t *testing.T) {
 	fails(wire.CodeFailed, "this question is over")
 	talkHere("", ask...).want(t, "ask for one that is over", 1, "raptorpack question ask: this question is over\n")
 	s.want(t, "ask for one that is over", "question_ask")
+
+	s.set(func(int, string) (any, *wire.Error, bool) { return nil, nil, false })
+	for _, c := range []struct{ word, params string }{
+		{"on", `{"agent":"block:2","on":true}`}, {"off", `{"agent":"block:2","on":false}`}, {"toggle", `{"agent":"block:2"}`},
+	} {
+		if got := talkHere("", "question", "autopilot", c.word, "--agent", "block:2"); got != (talkResult{}) {
+			t.Errorf("autopilot %s gives %+v", c.word, got)
+		}
+		s.wantBlocks(t, c.word, "block:1")
+		s.want(t, c.word, "question_autopilot "+c.params)
+	}
+	fails(wire.CodeFailed, "only Claude")
+	talkHere("", toggle...).want(t, "a refused switch", 1, "raptorpack question autopilot: only Claude\n")
+	s.want(t, "a refused switch", "question_autopilot")
+}
+
+// With the real daemon.
+func TestAutopilotIsTheUsers(t *testing.T) {
+	testenv.Isolate(t)
+	fake := rextest.New(t)
+	_, first := fake.AddTab(fake.AddSession("work"), "api")
+	shell := fake.AddSplit(first)
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	p := talkPaths(t)
+	const before = "[sidecar]\nauto_show = false\n"
+	pluginWrite(t, p.Settings(), before, 0o600)
+	talkDaemon(t, p)
+	claude := newTalkAgent(t, fake, first, "claude")
+	testenv.Eventually(t, "the agent is known", func() bool { return strings.Contains(claude.run("who").Stdout, "You are claude-1.") })
+	user := newTalkUser(t, shell)
+
+	const refused = "only the user may change Autopilot, so nothing was changed\n"
+	for _, args := range [][]string{
+		{"question", "autopilot", "on", "--agent", first},
+		{"settings", "set", "autopilot.all", "on"},
+		{"settings", "set", "autopilot.all", "off"},
+		{"settings", "set", "autopilot.seconds", "3"},
+	} {
+		claude.run(args...).want(t, "an agent: "+strings.Join(args, " "), 1, refused)
+	}
+	if got := readFile(t, p.Settings()); got != before {
+		t.Errorf("an agent changed the settings to %q", got)
+	}
+	claude.run("settings", "set", "sidecar.width", "35").want(t, "an agent sets another one", 0, `"value":35`)
+
+	user.run("question", "autopilot", "on", "--agent", first).want(t, "the user switches", 0)
+	if got := readFile(t, p.UI()); !strings.Contains(got, `"autopilot"`) {
+		t.Errorf("ui.json has no switch: %s", got)
+	}
+	user.run("settings", "set", "autopilot.all", "on").want(t, "the user, for all", 0, `"value":true`)
+	user.run("settings", "set", "autopilot.seconds", "30").want(t, "the user's wait", 0, `"value":30`)
+	user.run("settings", "get", "autopilot.all").want(t, "afterwards", 0, `"value":true`)
 }
 
 func TestQuestionArguments(t *testing.T) {
@@ -96,13 +150,17 @@ func TestQuestionArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "raptorpack question: say show, answer or ask\n"},
-		{[]string{"end", "q1"}, "raptorpack question: say show, answer or ask\n"},
+		{nil, "raptorpack question: say show, answer, ask or autopilot\n"},
+		{[]string{"end", "q1"}, "raptorpack question: say show, answer, ask or autopilot\n"},
 		{[]string{"show"}, "name one question by its ID"},
 		{[]string{"show", ""}, "name one question by its ID"},
 		{[]string{"show", "q1", "q2"}, "name one question by its ID"},
 		{[]string{"show", "q1", "--answers", "[]"}, "not defined: -answers"},
 		{[]string{"ask", "--block", "block:2"}, "name one question by its ID"},
+		{[]string{"autopilot", "--agent", "block:2"}, "say on, off or toggle"},
+		{[]string{"autopilot", "maybe", "--agent", "block:2"}, "say on, off or toggle"},
+		{[]string{"autopilot", "on", "off", "--agent", "block:2"}, "say on, off or toggle"},
+		{[]string{"autopilot", "on"}, "name the agent's pane with --agent"},
 		{[]string{"answer", "--answers", "[]"}, "name one question by its ID"},
 		{[]string{"answer", "q1"}, "--answers needs a JSON list"},
 		{[]string{"answer", "q1", "--answers", "Apple"}, "--answers needs a JSON list"},

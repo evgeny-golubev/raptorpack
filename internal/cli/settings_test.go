@@ -250,3 +250,37 @@ func TestSettingsOtherVersion(t *testing.T) {
 		t.Errorf("get: %d, %q", code, stdout)
 	}
 }
+
+func TestSettingsOfAutopilot(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	path := settingsFile(t)
+	const before = "[sidecar]\nwidth = 30\n"
+	pluginWrite(t, path, before, 0o644)
+	set := []string{"settings", "set", "autopilot.all", "on"}
+	unknown := "raptorpack settings: only the daemon can tell whether you or an agent runs this, so nothing was changed: "
+
+	talkHere("", set...).want(t, "without a daemon", 1, unknown+wire.ErrNotRunning.Error()+"\n")
+	talkHere("", "settings", "set", "autopilot.seconds", "20").want(t, "without a daemon", 1, unknown)
+	talkHere("", "settings", "get", "autopilot.all").want(t, "a look without a daemon", 0, `"value":false`)
+
+	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) {
+		return nil, &wire.Error{Code: wire.CodeFailed, Message: "only the user"}, false
+	})
+	talkHere("", set...).want(t, "refused", 1, "raptorpack settings: only the user\n")
+	s.want(t, "refused", wire.MethodAutopilotAllowed)
+	s.set(func(int, string) (any, *wire.Error, bool) { return nil, nil, true })
+	talkHere("", set...).want(t, "a lost answer", 1, unknown)
+	s.want(t, "a lost answer", wire.MethodAutopilotAllowed)
+	talkHere("", "settings", "set", "autopilot.seconds", "2").want(t, "a wrong value", 2, "from 3 to 600")
+	s.want(t, "a wrong value")
+	if got := readFile(t, path); got != before {
+		t.Errorf("file is %q", got)
+	}
+
+	s.set(func(int, string) (any, *wire.Error, bool) { return nil, nil, false })
+	talkHere("", set...).want(t, "allowed", 0, `"value":true`)
+	if got := readFile(t, path); !strings.Contains(got, "all = true\n") {
+		t.Errorf("file is %q", got)
+	}
+}

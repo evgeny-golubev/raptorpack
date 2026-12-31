@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -14,6 +15,7 @@ import (
 const questionUsage = `Usage: raptorpack question show ID
        raptorpack question answer ID --answers '[{"options":[1,2]},{"text":"..."}]'
        raptorpack question ask ID [--block BLOCK]
+       raptorpack question autopilot on|off|toggle --agent PANE
 `
 
 // runQuestion is for the Lua of the question's float, which shows its errors to the user.
@@ -33,12 +35,14 @@ func runQuestion(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return questionAnswer(t, args[1:])
 	case "ask":
 		return questionAsk(t, args[1:])
+	case "autopilot":
+		return questionAutopilot(t, args[1:])
 	case "help", "--help", "-h":
 		t.flags.Usage()
 		return 0
 	}
 	t.name = "question"
-	return t.wrong("say show, answer or ask")
+	return t.wrong("say show, answer, ask or autopilot")
 }
 
 func questionShow(t *talk, args []string) int {
@@ -75,6 +79,29 @@ func questionAsk(t *talk, args []string) int {
 		return code
 	}
 	_, err := questionCall(talkLimit, wire.MethodQuestionAsk, wire.QuestionAsk{QuestionName: id, Block: *block})
+	return exitCode(t.name, err, t.stderr)
+}
+
+func questionAutopilot(t *talk, args []string) int {
+	var p wire.QuestionAutopilot
+	t.flags.StringVar(&p.Agent, "agent", "", "")
+	rest, code, done := t.parse(args)
+	if done {
+		return code
+	}
+	switch strings.Join(rest, " ") {
+	case "on":
+		p.On = new(true)
+	case "off":
+		p.On = new(false)
+	case "toggle":
+	default:
+		return t.wrong("say on, off or toggle")
+	}
+	if p.Agent == "" {
+		return t.wrong("name the agent's pane with --agent")
+	}
+	_, err := questionCall(talkLimit, wire.MethodQuestionAutopilot, p)
 	return exitCode(t.name, err, t.stderr)
 }
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -53,6 +54,9 @@ func runSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			printf(stderr, "raptorpack settings: %s\n", parseErr)
 			return 2
 		}
+		if err = mayChange(args[1]); err != nil {
+			break
+		}
 		if out, err = setSetting(p, args[1], value); err == nil {
 			notifySettings(p)
 		}
@@ -70,6 +74,18 @@ func runSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	printf(stdout, "%s\n", text)
 	return 0
+}
+
+// mayChange keeps an agent from switching Autopilot on, which answers in the user's place.
+func mayChange(key string) error {
+	if !strings.HasPrefix(key, "autopilot.") {
+		return nil
+	}
+	_, err := questionCall(talkLimit, wire.MethodAutopilotAllowed, nil)
+	if _, answered := errors.AsType[*wire.Error](err); err != nil && !answered {
+		return fmt.Errorf("only the daemon can tell whether you or an agent runs this, so nothing was changed: %w", err)
+	}
+	return err
 }
 
 func setSetting(p paths.Paths, key string, value any) (config.Item, error) {

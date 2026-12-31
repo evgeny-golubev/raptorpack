@@ -195,7 +195,7 @@ const (
 	MethodRoutineForm = "routine_form"
 )
 
-// Claude's question that its hook holds, by its ID. MethodQuestionAnswer and MethodQuestionAsk
+// Claude's question that its hook holds, by its ID, and Autopilot. All but MethodQuestionShow
 // are refused for an agent, as for the routines.
 const (
 	MethodQuestionShow = "question_show" // takes a QuestionName and gives a QuestionShown
@@ -205,6 +205,11 @@ const (
 	// MethodQuestionAsk takes a QuestionAsk, and opens the plugin's float for the answer, or
 	// goes to the one that is open for this question.
 	MethodQuestionAsk = "question_ask"
+	// MethodQuestionAutopilot takes a QuestionAutopilot and gives an empty reply.
+	MethodQuestionAutopilot = "question_autopilot"
+	// MethodAutopilotAllowed takes no params and gives an empty reply when the caller may
+	// change Autopilot's settings, which it then does itself.
+	MethodAutopilotAllowed = "autopilot_allowed"
 )
 
 // Codes of an Error.
@@ -355,6 +360,11 @@ type QuestionAsk struct {
 	QuestionName
 	// Block is a pane of the tab to ask in, or empty for the one in Hello.Block.
 	Block string `json:"block_id,omitempty"`
+}
+
+type QuestionAutopilot struct {
+	Agent string `json:"agent"`        // the pane of a Claude
+	On    *bool  `json:"on,omitempty"` // or the other way round than now without it
 }
 
 // QuestionPick has either Options or a Text.

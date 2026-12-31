@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -328,6 +329,26 @@ func TestUserTakesOver(t *testing.T) {
 		d.opened("q")
 		d.isOn("opened again", true)
 	})
+	inPilotTrial(t, "before the first connection to Rex", func(t *testing.T, d *pilotTrial) {
+		uiMust(t, d.auto.ui.addPane("rex:1", "block:9", uiPane{Label: "Sidecar: api"}), d.switchAutopilot(claude(2), new(true)))
+		before, err := os.ReadFile(d.auto.ui.path)
+		uiMust(t, err)
+		d.questions.mu.Lock()
+		connected := d.status
+		d.status = func() wire.Status { return wire.Status{} }
+		d.questions.mu.Unlock()
+		hook := d.asksRed("q")
+		d.opened("q")
+		after, err := os.ReadFile(d.auto.ui.path)
+		uiMust(t, err)
+		if string(after) != string(before) {
+			t.Errorf("ui.json is now %s", after)
+		}
+		d.questions.mu.Lock()
+		d.status = connected
+		d.questions.mu.Unlock()
+		d.never("connected", hook)
+	})
 	inPilotTrial(t, "with the focus", func(_ *testing.T, d *pilotTrial) {
 		hook := d.asksRed("q")
 		time.Sleep(last)
@@ -559,6 +580,85 @@ func TestQuestionFloatStopsAutopilot(t *testing.T) {
 	if got := q.autopilotOf(claude(1)); got.on || got.clock != nil {
 		t.Errorf("after the user opened the float: %+v", got)
 	}
+}
+
+func TestSwitchAutopilot(t *testing.T) {
+	d := newRoutineTrial(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var noRex atomic.Bool
+	q := newQuestions(nil, func() wire.Status {
+		if noRex.Load() {
+			return wire.Status{}
+		}
+		return d.model.status()
+	})
+	q.auto = newAutopilot(&settings{path: filepath.Join(t.TempDir(), "settings.toml"), log: log, level: &slog.LevelVar{}}, d.h.ui, log)
+	s := newServer("1", log)
+	q.handleAutopilot(s, d.talk, d.r.asAgent)
+	d.socket = filepath.Join(d.p.State, "autopilot.sock")
+	listener, err := listen(d.socket)
+	uiMust(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() { defer close(served); _ = s.serve(ctx, listener) }()
+	t.Cleanup(func() { cancel(); <-served })
+
+	writes := func(text string) { uiMust(t, os.WriteFile(q.auto.settings.path, []byte(text), 0o600)) }
+	flips := func(from talkPane, block string, on *bool) error {
+		return d.asks(from, wire.MethodQuestionAutopilot, wire.QuestionAutopilot{Agent: block, On: on}, nil)
+	}
+	allowed := func(from talkPane) error { return d.asks(from, wire.MethodAutopilotAllowed, nil, nil) }
+	i := slices.IndexFunc(d.model.status().Agents, func(a wire.AgentPane) bool { return a.BlockID == d.claude.block })
+	who := processIn(d.model.status().Agents[i])
+	isOn := func(what string, want bool) {
+		t.Helper()
+		if got := q.autopilotOf(who).on; got != want {
+			t.Errorf("%s: on is %t", what, got)
+		}
+	}
+
+	for what, from := range map[string]talkPane{"an agent": d.claude, "from under an agent": {"", 102}} {
+		wantRefused(t, what, flips(from, d.claude.block, new(true)), wire.CodeFailed, "only the user")
+		wantRefused(t, what, allowed(from), wire.CodeFailed, "only the user")
+	}
+	wantRefused(t, "a Codex", flips(d.shell, d.codex.block, new(true)), wire.CodeFailed, "this agent is codex")
+	wantRefused(t, "a shell", flips(d.shell, d.shell.block, new(true)), wire.CodeFailed, errNoAgentPane.Error())
+	isOn("refused", false)
+	uiMust(t, allowed(d.shell))
+
+	for _, c := range []struct {
+		what string
+		on   *bool
+		want bool
+	}{{"on", new(true), true}, {"on again", new(true), true}, {"toggled", nil, false}, {"toggled back", nil, true}, {"off", new(false), false}} {
+		uiMust(t, flips(d.shell, d.claude.block, c.on))
+		isOn(c.what, c.want)
+	}
+
+	uiMust(t, q.switchAutopilot(who, nil))
+	writes(pilotAll)
+	uiMust(t, flips(d.shell, d.claude.block, nil))
+	isOn("toggled when all are on", false)
+
+	uiMust(t, flips(d.shell, d.claude.block, new(true)))
+	writes("[broken\n")
+	wantRefused(t, "on with a broken file", flips(d.shell, d.claude.block, new(true)), wire.CodeFailed, "the settings file has an error")
+	wantRefused(t, "toggled with a broken file", flips(d.shell, d.claude.block, nil), wire.CodeFailed, "the settings file has an error")
+	uiMust(t, flips(d.shell, d.claude.block, new(false)))
+	writes(pilotAll)
+	q.auto.settings.load()
+	isOn("switched off with a broken file", false)
+
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
+	for label, flavor := range map[string]string{"Sidecar: api": sidecarFlavor, "Dashboard": dashboardFlavor} {
+		panel := d.talkTrial.opens(label, flavor)
+		uiMust(t, allowed(panel), flips(panel, d.claude.block, new(false)), flips(panel, d.claude.block, nil))
+		isOn(label, true)
+	}
+
+	noRex.Store(true)
+	wantRefused(t, "before the first connection", flips(d.shell, d.claude.block, new(true)), wire.CodeFailed, errNoRex.Error())
 }
 
 func TestDaemonSeesTheUserCome(t *testing.T) {

@@ -326,10 +326,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 12
 
-- [ ] `raptorpack question autopilot on|off|toggle --agent PANE`: only for a Claude, and refused for an agent like `question answer`
-- [ ] `settings set autopilot.*` first asks the daemon whether the caller is an agent, and is refused then. Without a daemon it's refused too, as nobody can tell
-- [ ] write tests for: each switch, an agent that calls it, an agent that isn't Claude, the settings from an agent, from the user and without a daemon
-- [ ] run tests - must pass
+- [x] `raptorpack question autopilot on|off|toggle --agent PANE`: only for a Claude, and refused for an agent like `question answer`
+- [x] `settings set autopilot.*` first asks the daemon whether the caller is an agent, and is refused then. Without a daemon it's refused too, as nobody can tell
+- [x] write tests for: each switch, an agent that calls it, an agent that isn't Claude, the settings from an agent, from the user and without a daemon
+- [x] run tests - must pass
 
 ### Task 14: Autopilot in the snapshots
 
