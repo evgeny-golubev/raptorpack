@@ -137,11 +137,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 1
 
-- [ ] keep the held questions by agent process, and end them as listed in "Approach"; an answer that the hook didn't confirm within 10 seconds fails, and the question is open again if its hook comes back
-- [ ] read the transcript of each agent with a held question through its adapter, only while it's held, also with no sidecar and no Dashboard open
-- [ ] methods to show a question (`open`, `answered`, `over`) and to answer it by its ID: for each question the picked places or a text. They return once Claude has the answer. Answering is refused for an agent with `userOnly`'s check. The answer uses the original labels, several joined with ", "; the shown texts are cleaned of control characters
-- [ ] write tests for: both orders of answer and terminal, a `PostToolUse` of another tool, Esc with no panel open, a question held before the transcript has it and one that ended before it was read, a daemon restart with an old `wait` hook in both orders, a newer question, the process's end, two answers at once, a place out of range, one pick only for a single choice, an answer from an agent's pane
-- [ ] run tests - must pass
+- [x] keep the held questions by agent process, and end them as listed in "Approach"; an answer that the hook didn't confirm within 10 seconds fails, and the question is open again if its hook comes back
+- [x] read the transcript of each agent with a held question through its adapter, only while it's held, also with no sidecar and no Dashboard open
+- [x] methods to show a question (`open`, `answered`, `over`) and to answer it by its ID: for each question the picked places or a text. They return once Claude has the answer. Answering is refused for an agent with `userOnly`'s check. The answer uses the original labels, several joined with ", "; the shown texts are cleaned of control characters
+- [x] write tests for: both orders of answer and terminal, a `PostToolUse` of another tool, Esc with no panel open, a question held before the transcript has it and one that ended before it was read, a daemon restart with an old `wait` hook in both orders, a newer question, the process's end, two answers at once, a place out of range, one pick only for a single choice, an answer from an agent's pane
+- [x] run tests - must pass
 
 ### Task 4: The `question` command
 
