@@ -488,10 +488,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 20
 
-- [ ] stage and result, masked and cut, on Hub runs, members, Dashboard agents and a routine's runs
-- [ ] `no_result` on a run that was asked for a report, ended as `done` and gave none
-- [ ] write tests for each, with a secret in the sentence
-- [ ] run tests - must pass
+- [x] stage and result, masked and cut, on Hub runs, members, Dashboard agents and a routine's runs
+- [x] `no_result` on a run that was asked for a report, ended as `done` and gave none
+- [x] write tests for each, with a secret in the sentence
+- [x] run tests - must pass
 
 ### Task 22: Reports in the sidecar
 

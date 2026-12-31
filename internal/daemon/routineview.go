@@ -36,6 +36,8 @@ type routineView struct {
 	all     *routine.Routines
 	refresh func() // called when they changed
 
+	readers map[string]*transcript.Reader // of the running agents, by transcript. Only look touches it
+
 	mu    sync.Mutex
 	shown []shownRoutine
 }
@@ -81,10 +83,11 @@ func (v *routineView) look(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	blocked, now := v.blocked(ctx, all), v.talk.now()
+	panes := v.panes(ctx, all)
+	blocked, stages, now := v.blocked(ctx, all, panes), v.stages(ctx, all, panes), v.talk.now()
 	var shown []shownRoutine
 	for _, r := range all {
-		shown = append(shown, shownRoutine{showRoutine(r, blocked[r.ID], now), realPath(r.Folder)})
+		shown = append(shown, shownRoutine{showRoutine(r, blocked[r.ID], stages[r.ID], now), realPath(r.Folder)})
 	}
 	v.mu.Lock()
 	changed := !reflect.DeepEqual(shown, v.shown)
@@ -96,8 +99,8 @@ func (v *routineView) look(ctx context.Context) error {
 	return nil
 }
 
-// blocked tells by their IDs which routines run and need the user.
-func (v *routineView) blocked(ctx context.Context, all []routine.Routine) map[int64]bool {
+// panes are those of the agents that run a routine now, with their states.
+func (v *routineView) panes(ctx context.Context, all []routine.Routine) []wire.AgentPane {
 	var panes []wire.AgentPane
 	for _, a := range v.talk.model.status().Agents {
 		if slices.ContainsFunc(all, func(r routine.Routine) bool {
@@ -107,8 +110,40 @@ func (v *routineView) blocked(ctx context.Context, all []routine.Routine) map[in
 			panes = append(panes, a)
 		}
 	}
+	return v.talk.files.withStates(ctx, panes)
+}
+
+// stages are what the agents of the running routines say, by the routines' IDs.
+func (v *routineView) stages(ctx context.Context, all []routine.Routine, panes []wire.AgentPane) map[int64]transcript.Report {
+	limited, cancel := context.WithTimeout(ctx, agentFilesLimit)
+	defer cancel()
+	stages, readers := map[int64]transcript.Report{}, map[string]*transcript.Reader{}
+	for _, r := range all {
+		run, _ := lastRun(r)
+		i := slices.IndexFunc(panes, func(a wire.AgentPane) bool { return a.BlockID == run.Block })
+		if run.State != routine.Running || i < 0 {
+			continue
+		}
+		found := v.talk.files.session(limited, panes[i])
+		if found == nil || found.Transcript == "" {
+			continue
+		}
+		path := found.Transcript
+		if readers[path] = cmp.Or(readers[path], v.readers[path]); readers[path] == nil {
+			readers[path] = transcript.NewReader(path, panes[i].Agent)
+		}
+		if readToEnd(ctx, readers[path]) == nil {
+			stages[r.ID], _ = sessiontab.Reports(readers[path].State, panes[i].State)
+		}
+	}
+	v.readers = readers
+	return stages
+}
+
+// blocked tells by their IDs which routines run and need the user.
+func (v *routineView) blocked(ctx context.Context, all []routine.Routine, panes []wire.AgentPane) map[int64]bool {
 	var waiting []string
-	for _, a := range v.talk.files.withStates(ctx, panes) {
+	for _, a := range panes {
 		if a.State == rex.PaneBlocked {
 			waiting = append(waiting, a.BlockID)
 		}
@@ -167,7 +202,7 @@ func routineText(text string) string {
 	return dashboard.ClipMasked(transcript.Start(text, routineRead))
 }
 
-func showRoutine(r routine.Routine, blocked bool, now time.Time) dashboard.Routine {
+func showRoutine(r routine.Routine, blocked bool, stage transcript.Report, now time.Time) dashboard.Routine {
 	shown := dashboard.Routine{
 		Routine: sessiontab.Routine{Name: r.Name, On: r.Enabled, AddedBy: r.AddedBy},
 		Prompt:  dashboard.ClipPrompt(transcript.Start(r.Prompt, routineRead)), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
@@ -188,20 +223,29 @@ func showRoutine(r routine.Routine, blocked bool, now time.Time) dashboard.Routi
 	last, ran := lastRun(r)
 	switch {
 	case last.State == routine.Running && blocked:
-		shown.State = routineBlocked
+		shown.State, shown.Stage = routineBlocked, stage
 	case last.State != routine.Running && r.MissedCount > 0:
 		shown.State = routineMissed
 	case ran:
 		shown.State = string(last.State)
 		shown.Error = routineText(last.Error)
+		shown.Result, shown.NoResult = sessiontab.ShownReport(last.Result), last.NoResult()
+		if last.State == routine.Running {
+			shown.Stage = stage
+		}
 	case isNew(r):
 		shown.State = routineNew
 	}
 	for _, run := range r.Runs {
-		shown.Runs = append(shown.Runs, dashboard.RoutineRun{
+		one := dashboard.RoutineRun{
 			ID: run.ID, State: run.State, When: routine.When(run.Started, now), Started: run.Started, Ended: run.Ended,
 			ByHand: run.ByHand, Error: routineText(run.Error), Answer: routineText(run.Answer),
-		})
+			Result: sessiontab.ShownReport(run.Result), NoResult: run.NoResult(),
+		}
+		if run.State == routine.Running {
+			one.Stage = stage
+		}
+		shown.Runs = append(shown.Runs, one)
 	}
 	return shown
 }

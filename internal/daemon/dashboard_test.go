@@ -360,6 +360,28 @@ func TestDashboardAsks(t *testing.T) {
 	}
 }
 
+func TestDashboardReports(t *testing.T) {
+	isolate(t)
+	ctx := testContext(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"))
+	path := d.write("a.jsonl", claudePrompt("Fix it", 2*time.Minute), followReply("STAGE planning: Set password=hunter22\nRESULT good: Set password=hunter22"))
+	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Transcript: path} })
+	none := transcript.Report{}
+	wants := func(state string, stage, result transcript.Report) {
+		t.Helper()
+		d.status("a", `{"state":"`+state+`"}`)
+		d.collect(ctx, "t1")
+		if got := d.find("a"); got.Stage != stage || got.Result != result {
+			t.Errorf("%s: %+v", state, got)
+		}
+	}
+	stage, result := transcript.Report{Kind: "planning", Text: "Set password=•••"}, transcript.Report{Kind: "good", Text: "Set password=•••"}
+	wants("working", stage, none)
+	wants("done", none, result)
+	d.write("a.jsonl", claudePrompt("Go on", 0))
+	wants("working", none, none)
+}
+
 // Both panels count the same open requests, and the agent's own state stays.
 func TestDashboardAsked(t *testing.T) {
 	isolate(t)

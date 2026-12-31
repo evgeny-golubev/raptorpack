@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -127,6 +128,8 @@ func TestRuns(t *testing.T) {
 	equal(t, "a long prompt is cut", len([]rune(cut[0].Text)), textLimit)
 	login := Runs([]transcript.Run{{At: t0, Text: "Push to https://bot:" + strings.Repeat("s", 300) + "@git.example/repo"}}, "idle", t0)[0].Text
 	equal(t, "a password in a prompt is masked before the cut", strings.HasPrefix(login, "Push to https://") && !strings.Contains(login, "sss"), true)
+	asked := Runs([]transcript.Run{{At: t0, Text: "Fix the typo\n\n" + hub.ReportLines + "\n\nYou are codex-1"}}, "idle", t0)[0].Text
+	equal(t, "without what RaptorPack put after the task", asked, "Fix the typo")
 	equal(t, "no runs", len(Runs(nil, "working", t0)), 0)
 }
 
@@ -158,7 +161,8 @@ func TestSnapshotJSON(t *testing.T) {
 			SessionID: "s1", Session: "work", TabID: "w1", Tab: "api", BlockID: "b1", Agent: agent.Claude, Hub: true,
 			Name: "claude-1", Autopilot: true, Chat: "api", Title: "title", Task: "task", State: "working", Msg: "msg", Updated: 7,
 			Model: "Opus", Effort: "high", Used: used(40), Folder: "/src", Order: 3, Asked: 2, Asks: true,
-			Ask:  &session.Ask{ID: "q1", Text: "Which color?", Count: 3, Ends: 12, Answer: "Red"},
+			Ask:   &session.Ask{ID: "q1", Text: "Which color?", Count: 3, Ends: 12, Answer: "Red"},
+			Stage: transcript.Report{Kind: "planning", Text: "Reading"}, Result: transcript.Report{Kind: "good", Text: "Fixed"},
 			Runs: []Run{{At: 1, Text: "run", MS: &ms, Last: true}},
 		}},
 		RunsRead: true, RunsCut: true, StartTab: "w1",
@@ -171,7 +175,7 @@ func TestSnapshotJSON(t *testing.T) {
 	}
 	equal(t, "the JSON", string(data), `{"agents":[{"session_id":"s1","session":"work","tab_id":"w1","tab":"api","block_id":"b1",`+
 		`"agent":"claude","hub":true,"name":"claude-1","autopilot":true,"chat":"api","title":"title","task":"task","state":"working","asked":2,"msg":"msg",`+
-		`"updated":7,"model":"Opus","effort":"high","used":40,"folder":"/src","asks":true,"ask":{"id":"q1","text":"Which color?","count":3,"ends":12,"answer":"Red"},"runs":[{"at":1,"text":"run","ms":5,"last":true}],"order":3}],`+
+		`"updated":7,"model":"Opus","effort":"high","used":40,"folder":"/src","asks":true,"ask":{"id":"q1","text":"Which color?","count":3,"ends":12,"answer":"Red"},"stage":{"kind":"planning","text":"Reading"},"result":{"kind":"good","text":"Fixed"},"runs":[{"at":1,"text":"run","ms":5,"last":true}],"order":3}],`+
 		`"runs_read":true,"runs_cut":true,"chats":{"w1":{"chat":[{"post":9,"reply":true,"from":"you","to":"claude-1","asked":1,`+
 		`"state":"pending","at":8,"text":"why?"}],"earlier":2}},"start_tab":"w1"}`)
 }

@@ -106,6 +106,10 @@ type Member struct {
 	Asks   bool       `json:"asks,omitempty"`  // its last turn ended with a question. Only the selected one's is known
 
 	Autopilot bool `json:"autopilot,omitempty"` // on for it
+
+	// Only the selected one's and those of Hub agents are known. See Reports.
+	Stage  transcript.Report `json:"stage,omitzero"`
+	Result transcript.Report `json:"result,omitzero"`
 }
 
 // Ask is a question of Claude that the user can answer from the panels.
@@ -170,6 +174,11 @@ type Routine struct {
 	State   string `json:"state,omitempty"`
 	Error   string `json:"error,omitempty"`    // why it failed
 	AddedBy string `json:"added_by,omitempty"` // the agent's name, or empty for the user
+
+	// Those of the run in State.
+	Stage    transcript.Report `json:"stage,omitzero"`
+	Result   transcript.Report `json:"result,omitzero"`
+	NoResult bool              `json:"no_result,omitempty"`
 }
 
 // Turn is the running turn or the last one. With At and without MS it runs.
@@ -221,6 +230,8 @@ const (
 	maxRunName   = 40
 	maxRunTask   = 120
 	maxRunOutput = 240
+	maxReport    = 160
+	maxStatus    = 40 // of a task, a fixed word
 )
 
 // Fill sets what comes from the agent's session and transcript, where either can
@@ -370,10 +381,14 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 			*text = cut(*text, maxText)
 		}
 	}
+	reports := func(stage, result *transcript.Report) {
+		stage.Text, result.Text = cut(stage.Text, maxReport), cut(result.Text, maxReport)
+	}
 	short(&s.Tab, &s.Error, &s.Title, &s.Model, &s.Effort, &s.Mode, &s.Branch, &s.Worktree, &s.Repo)
 	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) {
 		short(&m.Model, &m.Title, &m.Name)
 		m.Effort = cut(m.Effort, maxRunName)
+		reports(&m.Stage, &m.Result)
 	})
 	s.Talk.Error = cut(s.Talk.Error, maxQuestion)
 	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) {
@@ -419,11 +434,13 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	})
 	s.Runs = limited(keptRuns(s.Runs), func(r *Run) {
 		r.Name, r.Task, r.Output = cut(r.Name, maxRunName), cut(r.Task, maxRunTask), cut(r.Output, maxRunOutput)
+		reports(&r.Stage, &r.Result)
 	})
 	s.RoutinesMore = max(0, len(s.Routines)-maxRoutines)
 	s.Routines = limited(firstN(s.Routines, maxRoutines), func(r *Routine) {
 		r.Name = cut(r.Name, maxText)
 		r.Next, r.AddedBy, r.Error = cut(r.Next, maxRunName), cut(r.AddedBy, maxRunName), cut(r.Error, maxRunTask)
+		reports(&r.Stage, &r.Result)
 	})
 	s.Processes = limited(firstN(s.Processes, maxProcesses), func(p *transcript.BackgroundTask) {
 		*p = transcript.BackgroundTask{Name: cut(p.Name, maxText), At: p.At, Monitor: p.Monitor}
@@ -435,7 +452,7 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		s.Ask = &ask
 	}
 	s.Questions = limited(firstN(s.Questions, maxQuestions), func(q *string) { *q = cut(*q, maxQuestion) })
-	s.Tasks = limited(firstN(s.Tasks, maxTasks), func(t *transcript.Task) { short(&t.Text, &t.Status) })
+	s.Tasks = limited(firstN(s.Tasks, maxTasks), func(t *transcript.Task) { t.Text, t.Status = cut(t.Text, maxText), cut(t.Status, maxStatus) })
 	s.Tests = limited(lastN(s.Tests, listed), func(t *transcript.TestRun) { short(&t.Command) })
 	s.Failed = limited(lastN(s.Failed, listed), func(f *transcript.Failure) { short(&f.Command, &f.Error) })
 	s.Log = limited(lastN(s.Log, maxLog), func(e *transcript.LogEntry) { short(&e.Text, &e.Detail) })

@@ -61,21 +61,23 @@ type Agent struct {
 	Autopilot bool       `json:"autopilot,omitempty"`
 	// Chat is the address of the tab in the conversation, or empty while that
 	// doesn't know the tab.
-	Chat    string       `json:"chat,omitempty"`
-	Title   string       `json:"title,omitempty"` // of its session, as ClipMasked has it
-	Task    string       `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
-	State   string       `json:"state"`           // what it reports, a rex.Pane… state other than unknown
-	Asked   int          `json:"asked,omitempty"` // open requests to it, as a session.Member has them
-	Msg     string       `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
-	Updated int64        `json:"updated,omitempty"`
-	Model   string       `json:"model,omitempty"`
-	Effort  string       `json:"effort,omitempty"`
-	Used    *float64     `json:"used,omitempty"` // percent of the context window
-	Folder  string       `json:"folder,omitempty"`
-	Asks    bool         `json:"asks,omitempty"` // its last turn ended with a question
-	Ask     *session.Ask `json:"ask,omitempty"`
-	Runs    []Run        `json:"runs,omitempty"` // the oldest first
-	Order   int          `json:"order"`          // in Rex: by session, tab and pane
+	Chat    string            `json:"chat,omitempty"`
+	Title   string            `json:"title,omitempty"` // of its session, as ClipMasked has it
+	Task    string            `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
+	State   string            `json:"state"`           // what it reports, a rex.Pane… state other than unknown
+	Asked   int               `json:"asked,omitempty"` // open requests to it, as a session.Member has them
+	Msg     string            `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
+	Updated int64             `json:"updated,omitempty"`
+	Model   string            `json:"model,omitempty"`
+	Effort  string            `json:"effort,omitempty"`
+	Used    *float64          `json:"used,omitempty"` // percent of the context window
+	Folder  string            `json:"folder,omitempty"`
+	Asks    bool              `json:"asks,omitempty"` // its last turn ended with a question
+	Ask     *session.Ask      `json:"ask,omitempty"`
+	Stage   transcript.Report `json:"stage,omitzero"` // as session.Reports has them
+	Result  transcript.Report `json:"result,omitzero"`
+	Runs    []Run             `json:"runs,omitempty"` // the oldest first
+	Order   int               `json:"order"`          // in Rex: by session, tab and pane
 }
 
 // Run is a prompt and its turn. The times are in seconds since 1970.
@@ -106,6 +108,10 @@ type RoutineRun struct {
 	ByHand  bool          `json:"by_hand,omitempty"`
 	Error   string        `json:"error,omitempty"`
 	Answer  string        `json:"answer,omitempty"`
+
+	Stage    transcript.Report `json:"stage,omitzero"`
+	Result   transcript.Report `json:"result,omitzero"`
+	NoResult bool              `json:"no_result,omitempty"`
 }
 
 // Record is a program_status record of a pane, with the time of its report.
@@ -205,7 +211,8 @@ func Runs(all []transcript.Run, state string, now int64) []Run {
 	for i, r := range all {
 		last := i == len(all)-1
 		if shownRun(r.At, last, state, now) {
-			runs = append(runs, Run{At: r.At, Text: ClipMasked(r.Text), MS: r.MS, Last: last})
+			text, _, _ := strings.Cut(r.Text, hub.ReportLines) // what RaptorPack put after the task
+			runs = append(runs, Run{At: r.At, Text: ClipMasked(text), MS: r.MS, Last: last})
 		}
 	}
 	return runs

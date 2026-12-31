@@ -95,6 +95,9 @@ type Run struct {
 	Window      string
 }
 
+// NoResult tells that the run was asked for a report and is done without one.
+func (r Run) NoResult() bool { return r.Reported && r.Status == Done && r.Result.Kind == "" }
+
 // End is how a run ended.
 type End struct {
 	Status Status

@@ -158,8 +158,9 @@ type member struct {
 	err      error
 	failures int // in a row
 	git      gitState
-	folders  []string // of its repository, for the routines there
-	view     *view    // nil before its first transcript
+	folders  []string  // of its repository, for the routines there
+	view     *view     // nil before its first transcript
+	readAt   time.Time // when to read on in it, while another member is shown
 
 	changes      *changes.Data // nil while the Changes tab is off, or before the first reading
 	prLookup     changes.Lookup
@@ -214,7 +215,8 @@ func (f *follower) run(ctx context.Context) {
 }
 
 // step does what is due and returns when it has to be called again, or zero when
-// only a change of the tab matters. It reads at most one part of one transcript.
+// only a change of the tab matters. It reads at most one part of each
+// transcript that it follows.
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
@@ -241,6 +243,11 @@ func (f *follower) step(ctx context.Context) time.Time {
 	next := earlier(f.pollAt, f.readTalk(ctx, now))
 	if m := f.shown; m != nil && m.view != nil {
 		next = earlier(next, f.read(ctx, m, now))
+	}
+	for _, m := range f.members {
+		if m != f.shown && m.view != nil && agent.IsHub(m.pane.Label) {
+			next = earlier(next, f.readReports(m, now))
+		}
 	}
 	if f.dirty {
 		if at := f.sendAt(); at.After(time.Now()) {
@@ -691,6 +698,22 @@ func (f *follower) read(ctx context.Context, m *member, now time.Time) time.Time
 	return f.readAt
 }
 
+// readReports reads on in the transcript of a Hub agent that isn't shown, only for what it
+// reports, and returns when to read again.
+func (f *follower) readReports(m *member, now time.Time) time.Time {
+	if now.Before(m.readAt) {
+		return m.readAt
+	}
+	before, _ := f.withReports(m)
+	more, _ := m.view.read()
+	after, _ := f.withReports(m)
+	f.dirty = f.dirty || after != before
+	if m.readAt = now.Add(readIdle); more {
+		m.readAt = now
+	}
+	return m.readAt
+}
+
 // sendAt is when a change may go out: at most 5 times a second, but the end of a
 // turn at once, and an agent that just appeared once its session is known.
 func (f *follower) sendAt() time.Time {
@@ -757,7 +780,7 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	f.sentPilots = f.autopilots()
 	for _, p := range here {
 		m := f.members[p.BlockID]
-		shown := m.snapshot()
+		shown, _ := f.withReports(m)
 		shown.Name, shown.Asked = names[p.BlockID], f.said.asked[p.BlockID]
 		shown.Hub = agent.IsHub(p.Label)
 		shown.Asks = m == f.shown && m.asks()
@@ -818,7 +841,13 @@ func (f *follower) shownRuns() []sessiontab.Run {
 	var runs []sessiontab.Run
 	for _, r := range f.said.runs {
 		place, open := f.places[r.Block]
-		if run, ok := shownRun(r, shown, f.members[r.Block], place, open); ok {
+		in := f.members[r.Block]
+		if run, ok := shownRun(r, shown, in, place, open); ok {
+			if in != nil && run.Running() {
+				if reports, known := f.withReports(in); known { // as MEMBERS has them
+					run.Stage, run.Result = reports.Stage, reports.Result
+				}
+			}
 			runs = append(runs, run)
 		}
 	}
@@ -871,6 +900,17 @@ func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running()
 func (m *member) asks() bool {
 	return m.view != nil && m.view.state != nil && (m.session == nil || m.session.State != agent.Blocked) &&
 		dashboard.Asks(m.view.state, m.snapshot().State)
+}
+
+// withReports is m.snapshot with what its agent reports. known is false while its
+// transcript isn't read.
+func (f *follower) withReports(m *member) (shown sessiontab.Member, known bool) {
+	shown = m.snapshot()
+	if m.view == nil || m.view.state == nil || m != f.shown && !agent.IsHub(m.pane.Label) {
+		return shown, false
+	}
+	shown.Stage, shown.Result = sessiontab.Reports(m.view.state, shown.State)
+	return shown, true
 }
 
 func (m *member) snapshot() sessiontab.Member {

@@ -23,6 +23,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 func viewOf(paths ...string) *routineView {
@@ -154,7 +155,7 @@ func TestRoutineStates(t *testing.T) {
 			false, sessiontab.Routine{Next: "by hand", State: "running"},
 		},
 	} {
-		if got := showRoutine(c.r, c.blocked, now); got.Routine != c.want {
+		if got := showRoutine(c.r, c.blocked, transcript.Report{}, now); got.Routine != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got.Routine, c.want)
 		}
 	}
@@ -163,7 +164,7 @@ func TestRoutineStates(t *testing.T) {
 	got := showRoutine(routine.Routine{
 		Prompt: "Look\nat it", Schedule: "0 9 * * 1-5", Missed: at(-1, 9), MissedCount: 2,
 		Runs: []routine.Run{{State: routine.Done, Started: at(-1, 9), Answer: "https://bot:hunter2@git.example " + long}},
-	}, false, now)
+	}, false, transcript.Report{}, now)
 	if got.Prompt != "Look\nat it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
 		t.Errorf("the Dashboard's: %+v", got)
 	}
@@ -172,6 +173,85 @@ func TestRoutineStates(t *testing.T) {
 	}
 	if answer := got.Runs[0].Answer; !strings.HasPrefix(answer, "https://•••@git.example a long") || len([]rune(answer)) != 200 {
 		t.Errorf("the answer: %q", answer)
+	}
+}
+
+func TestRoutineReports(t *testing.T) {
+	stage := transcript.Report{Kind: "implementing", Text: "Fixing it"}
+	secret := transcript.Report{Kind: "good", Text: "Set password=hunter22"}
+	masked, none := transcript.Report{Kind: "good", Text: "Set password=•••"}, transcript.Report{}
+	for _, c := range []struct {
+		name          string
+		state         routine.State
+		blocked       bool
+		reported      bool
+		said          transcript.Report
+		stage, result transcript.Report
+		noResult      bool
+	}{
+		{"running", routine.Running, false, true, none, stage, none, false},
+		{"needs you", routine.Running, true, true, none, stage, none, false},
+		{"done", routine.Done, false, true, secret, none, masked, false},
+		{"failed", routine.Failed, false, true, secret, none, masked, false},
+		{"without one", routine.Done, false, true, none, none, none, true},
+		{"failed without one", routine.Failed, false, true, none, none, none, false},
+		{"not asked", routine.Done, false, false, none, none, none, false},
+	} {
+		run := routine.Run{State: c.state, Reported: c.reported, Result: c.said}
+		got := showRoutine(routine.Routine{Runs: []routine.Run{run, {State: routine.Done}}}, c.blocked, stage, time.Now())
+		if got.Stage != c.stage || got.Result != c.result || got.NoResult != c.noResult {
+			t.Errorf("%s: the routine has %+v", c.name, got.Routine)
+		}
+		if one := got.Runs[0]; one.Stage != c.stage || one.Result != c.result || one.NoResult != c.noResult {
+			t.Errorf("%s: the run is %+v", c.name, one)
+		}
+		if old := got.Runs[1]; old.Stage != none || old.Result != none || old.NoResult {
+			t.Errorf("%s: the run before is %+v", c.name, old)
+		}
+	}
+	got := showRoutine(routine.Routine{MissedCount: 1, Runs: []routine.Run{{State: routine.Done, Result: secret}}}, false, none, time.Now())
+	if got.State != "missed" || got.Result != none || got.Runs[0].Result != masked {
+		t.Errorf("with a missed start: %+v", got)
+	}
+}
+
+// The stage of a running routine comes from its agent's transcript.
+func TestRoutineStage(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(nil)
+	start, err := d.r.all.Start(t.Context(), r.ID, d.now())
+	uiMust(t, err)
+	start.Run.Block = d.claude.block
+	uiMust(t, d.r.all.Place(t.Context(), start.Run, d.tab))
+	path := filepath.Join(t.TempDir(), "a.jsonl")
+	write := func(lines ...string) { uiMust(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)) }
+	prompt := followPrompt("fix it")
+	write(prompt)
+	adapter := &followAdapter{sessions: map[int]agent.Session{}}
+	for _, a := range d.h.model.status().Agents {
+		if a.BlockID == d.claude.block {
+			adapter.sessions[a.PID] = agent.Session{State: agent.Blocked, Transcript: path}
+		}
+	}
+	d.files = agentFiles{agent.Claude: adapter}
+	changes := 0
+	v := newRoutineView(d.talk, func() { changes++ })
+	wants := func(what string, want transcript.Report, news int) {
+		t.Helper()
+		uiMust(t, v.look(t.Context()))
+		if got := v.everywhere()[0]; got.Stage != want || got.Runs[0].Stage != want || changes != news {
+			t.Errorf("%s: %+v after %d changes", what, got, changes)
+		}
+	}
+	wants("before one", transcript.Report{}, 1)
+	write(prompt, followReply("STAGE planning: Set password=hunter22"))
+	wants("a stage", transcript.Report{Kind: "planning", Text: "Set password=•••"}, 2)
+	wants("nothing new", transcript.Report{Kind: "planning", Text: "Set password=•••"}, 2)
+	start.Run.State = routine.Done
+	uiMust(t, d.r.all.End(t.Context(), start.Run, d.now()))
+	wants("the end", transcript.Report{}, 3)
+	if len(v.readers) != 0 {
+		t.Error("the transcript is still read")
 	}
 }
 

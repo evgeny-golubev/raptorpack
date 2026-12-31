@@ -27,6 +27,7 @@ import (
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -1208,6 +1209,68 @@ func TestFollowHubRuns(t *testing.T) {
 		if api.asked != asked {
 			t.Error("Rex was asked for a hidden tab")
 		}
+	})
+}
+
+// The agent of a Hub run says the same in MEMBERS and in its run, also while another one is
+// selected.
+func TestFollowReports(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.model.shown.Rex = wire.RexStatus{Connected: true, InstanceID: "i"}
+		f.session(1, "Fix the typo\n\n"+hub.ReportLines)
+		f.session(2, "fix it")
+		f.session(3, "look")
+		f.write("3.jsonl", followReply("RESULT good: Looked."))
+		a, b, c := followAgent("a", 1), followAgent("b", 2), followAgent("c", 3)
+		a.State, b.State, b.Label = rex.PaneWorking, rex.PaneWorking, "Hub: claude"
+		f.opens(f.followTalk(), "a", hub.Run{ID: "claude-1", Agent: agent.Claude, Mode: hub.Interactive, Block: "b", Reported: true})
+		f.tab(true, "a", a, b, c)
+		f.follow("side")
+		said := func(r transcript.Report) string { return strings.TrimSpace(r.Kind + " " + r.Text) }
+		wants := func(what, own, member, other string) {
+			t.Helper()
+			got := f.last()
+			if len(got.Members) != 3 || len(got.Runs) != 1 {
+				t.Fatalf("%s: %+v", what, got)
+			}
+			for i, want := range []string{own, member, other} {
+				if m := got.Members[i]; said(m.Stage)+"|"+said(m.Result) != want {
+					t.Errorf("%s: member %d says %+v, want %q", what, i, m, want)
+				}
+			}
+			if r := got.Runs[0]; said(r.Stage)+"|"+said(r.Result) != member {
+				t.Errorf("%s: the run says %+v, want %q", what, r, member)
+			}
+		}
+		followWait(2 * time.Second)
+		wants("at the start", "|", "|", "|")
+		f.expect("the log has only the task", "a", "› Fix the typo")
+
+		f.write("1.jsonl", followReply("STAGE planning: Set password=hunter22"))
+		f.write("2.jsonl", followReply("STAGE implementing: Set password=hunter22"))
+		followWait(2 * time.Second)
+		wants("stages in a turn", "planning Set password=•••|", "implementing Set password=•••|", "|")
+
+		sent := len(f.all())
+		f.write("2.jsonl", followReply("More."))
+		followWait(5 * time.Second)
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots for a text without a stage", n)
+		}
+
+		f.write("2.jsonl", followReply("RESULT bad: Set password=hunter22"))
+		b.State = rex.PaneIdle
+		f.tab(true, "a", a, b, c)
+		followWait(2 * time.Second)
+		wants("the end of a turn", "planning Set password=•••|", "|bad Set password=•••", "|")
+		f.tab(true, "c", a, b, c)
+		followWait(2 * time.Second)
+		wants("another one is selected", "|", "|bad Set password=•••", "|good Looked.")
+		b.State = rex.PaneWorking
+		f.write("2.jsonl", followPrompt("go on"))
+		f.tab(true, "c", a, b, c)
+		followWait(2 * time.Second)
+		wants("a new turn", "|", "|", "|good Looked.")
 	})
 }
 

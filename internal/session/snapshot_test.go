@@ -170,6 +170,29 @@ func TestAutopilot(t *testing.T) {
 	equal(t, "its second entry", state.Log[1].Text, "old")
 }
 
+func TestReportLimits(t *testing.T) {
+	long := transcript.Report{Kind: "good", Text: strings.Repeat("é", 500)}
+	want := transcript.Report{Kind: "good", Text: strings.Repeat("é", maxReport/2) + "…"}
+	equal(t, "as made", ShownReport(long), want)
+	s := Snapshot{
+		Members:  []Member{{Stage: long, Result: long}},
+		Runs:     []Run{{Stage: long, Result: want}},
+		Routines: []Routine{{Stage: long, Result: want}},
+	}
+	got := sent(t, s)
+	for i, r := range []transcript.Report{
+		got.Members[0].Stage, got.Members[0].Result, got.Runs[0].Stage, got.Runs[0].Result, got.Routines[0].Stage, got.Routines[0].Result,
+	} {
+		equal(t, fmt.Sprint("in the JSON ", i), r, want)
+	}
+	data, err := json.Marshal(Snapshot{Members: []Member{{}}, Runs: []Run{{}}, Routines: []Routine{{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasnt(t, string(data), "stage")
+	hasnt(t, string(data), "result")
+}
+
 func TestAgentRunning(t *testing.T) {
 	for _, c := range []struct {
 		agent transcript.Agent

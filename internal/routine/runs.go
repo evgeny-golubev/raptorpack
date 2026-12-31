@@ -44,6 +44,9 @@ type Run struct {
 	Result   transcript.Report
 }
 
+// NoResult tells that the run was asked for a report and is done without one.
+func (r Run) NoResult() bool { return r.Reported && r.State == Done && r.Result.Kind == "" }
+
 // Start is a run that is saved as running, and whose agent the caller has to start now.
 type Start struct {
 	Routine Routine
