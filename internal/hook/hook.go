@@ -66,7 +66,7 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 		switch {
 		case block == "":
 		case len(args) == 1:
-			h.pass(limited, block, kind, "poll", forPlugin)
+			h.pass(limited, block, kind, "poll", input{}, forPlugin)
 		case len(args) == 3 && args[1] == "done":
 			h.confirm(limited, block, args[2])
 		}
@@ -82,10 +82,13 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 	if kind == agent.Claude && args[1] == "wait" {
 		return h.wait(ctx, block)
 	}
+	if kind == agent.Claude && args[1] == "question" {
+		return h.question(ctx, block, in)
+	}
 	if kind == agent.Codex && codexEvents[args[1]] {
 		h.tellSession(limited, block, args[1], in.SessionID)
 	} else if format := formats[kind][args[1]]; format != nil {
-		h.pass(limited, block, kind, args[1], format)
+		h.pass(limited, block, kind, args[1], in, format)
 	}
 	return 0
 }
@@ -100,6 +103,9 @@ type input struct {
 	RootConversation  string `json:"rootConversationId"`
 	TerminationReason string `json:"terminationReason"`
 	Reason            string `json:"reason"`
+
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
 }
 
 func (h *Hook) input(ctx context.Context) (input, error) {
@@ -142,7 +148,7 @@ func (in input) ignored(kind agent.Kind) bool {
 }
 
 // pass claims a text, prints it and confirms. A plugin confirms by itself.
-func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event string, format format) {
+func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event string, in input, format format) {
 	c, err := h.dial(ctx, block)
 	if err != nil {
 		return
@@ -151,6 +157,9 @@ func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event st
 	call, err := h.caller(ctx, kind, event)
 	if err != nil {
 		return
+	}
+	if kind == agent.Claude {
+		call.Tool = in.ToolName
 	}
 	var got wire.HookText
 	if c.Call(ctx, wire.MethodHookClaim, call, &got) != nil || got.Claim == "" {

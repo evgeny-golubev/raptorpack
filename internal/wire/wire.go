@@ -38,6 +38,12 @@ const (
 	// MethodHookSession takes a HookCall of an agent whose hooks take no text. Its
 	// SessionID replaces the one before it, and without one that stays.
 	MethodHookSession = "hook_session"
+	// MethodHookQuestion takes a HookQuestion and stays open until it gives a
+	// HookAnswers. Its errors are like those of MethodHookWait: the hook calls again
+	// with the same ID, except after CodeBadParams.
+	MethodHookQuestion = "hook_question"
+	// MethodHookQuestionDone takes a HookQuestionDone once Claude has the answers.
+	MethodHookQuestionDone = "hook_question_done"
 	// MethodHookTest takes a HookTest, and fails with CodeNoAgent without an agent, or
 	// with CodeFailed when its hooks take no text.
 	MethodHookTest = "hook_test"
@@ -270,7 +276,7 @@ type AgentPane struct {
 }
 
 // HookCall says which agent process called a hook: the nearest agent above the
-// hook, as agent.Detect finds it. Only the SessionID may be left out.
+// hook, as agent.Detect finds it. Only the SessionID and the Tool may be left out.
 type HookCall struct {
 	Agent   string `json:"agent"` // an agent.Kind
 	PID     int    `json:"pid"`
@@ -278,6 +284,37 @@ type HookCall struct {
 	Event   string `json:"event"`
 	// SessionID is only for MethodHookSession.
 	SessionID string `json:"session_id,omitempty"`
+	// Tool is the tool that ran, only from Claude's "post-tool".
+	Tool string `json:"tool,omitempty"`
+}
+
+// HookQuestion is an AskUserQuestion call of Claude, with a random ID from its hook.
+type HookQuestion struct {
+	HookCall
+	ID        string     `json:"id"`
+	Questions []Question `json:"questions"`
+}
+
+// Question has the field names of Claude's own AskUserQuestion.
+type Question struct {
+	Header      string           `json:"header"`
+	Text        string           `json:"question"`
+	MultiSelect bool             `json:"multiSelect"`
+	Options     []QuestionOption `json:"options"`
+}
+
+type QuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+type HookAnswers struct {
+	Answers map[string]string `json:"answers,omitempty"` // by the question's Text
+	Over    bool              `json:"over,omitempty"`    // it ended without an answer from here
+}
+
+type HookQuestionDone struct {
+	ID string `json:"id"`
 }
 
 // MaxHookText is the size limit of a HookText's Text in bytes.

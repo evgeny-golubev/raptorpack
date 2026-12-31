@@ -20,7 +20,7 @@ func TestHookStaysSilent(t *testing.T) {
 	for _, block := range []string{"", "b"} {
 		t.Setenv("REX_BLOCK", block)
 		for _, args := range []string{
-			"", "--help", "claude", "claude post-tool", "codex stop", "agy stop", "pi", "opencode done x", "grok stop", "nope",
+			"", "--help", "claude", "claude post-tool", "claude question", "codex stop", "agy stop", "pi", "opencode done x", "grok stop", "nope",
 		} {
 			var stdout, stderr strings.Builder
 			code := Main(append([]string{"hook"}, strings.Fields(args)...), strings.NewReader(`{"a":1}`), &stdout, &stderr)

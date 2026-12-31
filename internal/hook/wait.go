@@ -16,12 +16,21 @@ import (
 // wake is the exit code with which an asyncRewake hook wakes Claude.
 const wake = 2
 
-// wait stays until a text comes, also while the daemon restarts. Without a
-// daemon at the start it ends, or each turn would leave one more waiter.
+// wait stays until a text comes.
 func (h *Hook) wait(ctx context.Context, block string) int {
+	return h.hold(ctx, block, "wait", h.waitOn)
+}
+
+// hold calls on with a connection until it's done, also while the daemon restarts,
+// and ends with its Claude. Without a daemon at the start it ends, or each turn
+// would leave one more waiter.
+func (h *Hook) hold(
+	ctx context.Context, block, event string,
+	on func(context.Context, *wire.Client, wire.HookCall) (code int, done bool),
+) int {
 	ctx, cancel := context.WithTimeout(ctx, h.waitLimit)
 	defer cancel()
-	call, err := h.caller(ctx, agent.Claude, "wait")
+	call, err := h.caller(ctx, agent.Claude, event)
 	if err != nil {
 		return 0
 	}
@@ -45,7 +54,7 @@ func (h *Hook) wait(ctx context.Context, block string) int {
 		cancel()
 		if err == nil {
 			connected = true
-			code, done := h.waitOn(ctx, c, call)
+			code, done := on(ctx, c, call)
 			c.Close()
 			if done {
 				return code
@@ -63,8 +72,7 @@ func (h *Hook) wait(ctx context.Context, block string) int {
 func (h *Hook) waitOn(ctx context.Context, c *wire.Client, call wire.HookCall) (code int, done bool) {
 	var got wire.HookText
 	if err := c.Call(ctx, wire.MethodHookWait, call, &got); err != nil {
-		refused, ok := errors.AsType[*wire.Error](err)
-		return 0, ok && refused.Code == wire.CodeBadParams
+		return 0, notTaken(err)
 	}
 	if got.Claim == "" {
 		return 0, got.Replaced
@@ -95,6 +103,12 @@ func (h *Hook) waitOn(ctx context.Context, c *wire.Client, call wire.HookCall) (
 		_ = c.Call(confirming, wire.MethodHookConfirm, wire.HookConfirm{Claim: claim}, nil)
 	}
 	return wake, true
+}
+
+// notTaken tells whether the daemon would refuse the same call again.
+func notTaken(err error) bool {
+	refused, ok := errors.AsType[*wire.Error](err)
+	return ok && refused.Code == wire.CodeBadParams
 }
 
 // printsOnly tells whether Claude runs as `claude -p`, which ends after its

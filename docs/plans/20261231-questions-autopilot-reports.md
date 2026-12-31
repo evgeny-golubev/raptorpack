@@ -107,11 +107,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** none
 
-- [ ] `wire`: `MethodHookQuestion` takes a `HookQuestion` (the `HookCall`, a random ID made by the hook, and the questions with header, text, multiSelect, and the options' labels and descriptions) and stays open until it gives the answers by question text, or `Over`; `MethodHookQuestionDone` confirms. `HookCall` gets `Tool`
-- [ ] `raptorpack hook claude question`: hold it like `wait` (same 24 hour limit, retry after a lost daemon, end with the process, skip `claude -p` and subagents), then print the output from "Context" with the raw `tool_input` kept as it came, and confirm. Share the reconnect loop with `wait` instead of copying it
-- [ ] `claude post-tool` sends the payload's `tool_name` as `Tool`
-- [ ] write tests for: an answer, `Over`, no daemon, a daemon restart with the same ID, `-p`, a subagent, a payload that isn't valid, unknown fields kept in `updatedInput`
-- [ ] run tests - must pass
+- [x] `wire`: `MethodHookQuestion` takes a `HookQuestion` (the `HookCall`, a random ID made by the hook, and the questions with header, text, multiSelect, and the options' labels and descriptions) and stays open until it gives the answers by question text, or `Over`; `MethodHookQuestionDone` confirms. `HookCall` gets `Tool`
+- [x] `raptorpack hook claude question`: hold it like `wait` (same 24 hour limit, retry after a lost daemon, end with the process, skip `claude -p` and subagents), then print the output from "Context" with the raw `tool_input` kept as it came, and confirm. Share the reconnect loop with `wait` instead of copying it
+- [x] `claude post-tool` sends the payload's `tool_name` as `Tool`
+- [x] write tests for: an answer, `Over`, no daemon, a daemon restart with the same ID, `-p`, a subagent, a payload that isn't valid, unknown fields kept in `updatedInput`
+- [x] run tests - must pass
 
 ### Task 2: Set up the question hook
 
