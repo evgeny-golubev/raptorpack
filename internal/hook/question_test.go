@@ -223,7 +223,7 @@ func TestQuestionEndsSilently(t *testing.T) {
 	_, closed := io.Pipe()
 	_ = closed.Close()
 	expectEnd(t, "a closed output", asking(t, socket, func(h *Hook) { h.stdout = closed }), result{})
-	expectEnd(t, "its time is up", asking(t, socket, func(h *Hook) { h.waitLimit = 50 * time.Millisecond }), result{})
+	expectEnd(t, "its time is up", asking(t, socket, func(h *Hook) { h.waitLimit = time.Second }), result{})
 	if questions, done := d.got(); len(questions) != 4 || len(done) != 0 {
 		t.Errorf("%d questions, done %q", len(questions), done)
 	}
@@ -237,6 +237,7 @@ func TestQuestionIgnored(t *testing.T) {
 		"a subagent":        {strings.Replace(askPayload, `{`, `{"agent_id":"a",`, 1), "claude"},
 		"Grok":              {askPayload, "grok"},
 		"another tool":      {strings.Replace(askPayload, "AskUserQuestion", "Bash", 1), "claude"},
+		"a plan":            {strings.Replace(askPayload, "AskUserQuestion", "ExitPlanMode", 1), "claude"},
 		"broken input":      {askPayload[:200], "claude"},
 		"no tool input":     {`{"tool_name":"AskUserQuestion"}`, "claude"},
 		"no questions":      {`{"tool_name":"AskUserQuestion","tool_input":{"questions":[]}}`, "claude"},

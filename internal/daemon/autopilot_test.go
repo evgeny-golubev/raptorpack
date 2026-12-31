@@ -670,27 +670,6 @@ func (d *pilotTrial) wantNothingGiven(what string) {
 	}
 }
 
-// Claude's hook hands in only its AskUserQuestion, so the daemon has nothing to answer here.
-func TestAutopilotOnlyForQuestions(t *testing.T) {
-	for what, call := range map[string]string{
-		"a permission prompt": `"type":"assistant","message":{"content":[{"type":"tool_use","id":"p","name":"Bash","input":{"command":"git push"}}]}`,
-		"a plan":              `"type":"assistant","message":{"content":[{"type":"tool_use","id":"p","name":"ExitPlanMode","input":{"plan":"# Push"}}]}`,
-	} {
-		inPilotTrial(t, what, func(_ *testing.T, d *pilotTrial) {
-			hook := d.asksRed("q")
-			d.toolRan(d.who, askTool)
-			d.wantOver("the question before", "q", hook)
-			d.records(resultOf("q"), call)
-			d.changes(func() { d.pane.State = "blocked" })
-			for range 60 {
-				time.Sleep(time.Second)
-				d.clockIs(what, 0)
-			}
-			d.wantNothingGiven(what)
-		})
-	}
-}
-
 func TestQuestionFloatStopsAutopilot(t *testing.T) {
 	d := newRoutineTrial(t)
 	q, _ := d.serves()
@@ -823,7 +802,10 @@ func TestDaemonSeesTheUserCome(t *testing.T) {
 		err := hook(t, p.Socket(), "").Call(testContext(t), wire.MethodQuestionShow, wire.QuestionName{ID: "q"}, &shown)
 		return err == nil && shown.State == wire.QuestionOpen
 	})
+	// A visit so short that only the change can tell of it, not the look each second.
 	s.Focus(pane)
+	eventually(t, "the visit", func() bool { return status().Focused })
+	s.Focus(other)
 	eventually(t, "the switch", func() bool {
 		data, _ := os.ReadFile(p.UI())
 		var saved uiData
