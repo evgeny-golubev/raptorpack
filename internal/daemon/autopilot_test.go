@@ -514,6 +514,13 @@ func TestAutopilotAnswerTakenBack(t *testing.T) {
 			d.questions.mu.Unlock()
 			d.opened("q")
 		},
+		"without Rex":      func(d *pilotTrial) { d.changes(func() { d.noRex = true }) },
+		"without its pane": func(d *pilotTrial) { d.changes(func() { d.gone = true }) },
+		"by the focus that nobody told yet": func(d *pilotTrial) {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.pane.Focused = true
+		},
 	} {
 		inPilotTrial(t, "stopped "+what+" while the hook is away", func(t *testing.T, d *pilotTrial) {
 			d.answers("at the end", func() <-chan wire.HookAnswers {

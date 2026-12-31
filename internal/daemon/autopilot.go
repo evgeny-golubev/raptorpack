@@ -155,7 +155,11 @@ func (q *questions) clockFor(who process, one *question) (config.Seconds, bool) 
 	if one.state != wire.QuestionOpen || one.lost || one.hooks == 0 || one.users || one.sent != nil {
 		return 0, false
 	}
-	// Without Rex, nobody can tell whether the user came to the pane.
+	return q.autopilotMay(who)
+}
+
+// autopilotMay needs the lock. Without Rex, nobody can tell whether the user came to the pane.
+func (q *questions) autopilotMay(who process) (config.Seconds, bool) {
 	status := q.status()
 	if !status.Rex.Connected || !slices.ContainsFunc(status.Agents, func(a wire.AgentPane) bool { return processIn(a) == who }) {
 		return 0, false
@@ -167,8 +171,9 @@ func (q *questions) clockFor(who process, one *question) (config.Seconds, bool) 
 // hook, which could have been away since they were sent.
 func (q *questions) stillAllowed(who process, one *question) bool {
 	q.auto.settings.load() // the user may have edited the file
-	_, on := q.autopilotOn(who)
-	return on && !one.users
+	q.lookAtFocus()
+	_, may := q.autopilotMay(who)
+	return may && !one.users
 }
 
 // clocks starts and stops the clocks, and answers the questions whose time is up. It
