@@ -53,11 +53,17 @@ local function title(r)
 	return about and name .. " · " .. about or name
 end
 
---- The right end of a card's title, w cells wide with `left` before it.
+--- The right end of a card's title, w cells wide with `left` before it. The
+--- mark of a result takes that of done or idle.
 local function badge(r, now, w, left)
 	local out = { theme.badge(r.state, r.agent, r.asks) }
+	local _, mark = f.report(r)
+	if mark and not r.asks and (r.state == "done" or r.state == "idle") then
+		local look = theme.looks[r.state]
+		out = { mark, { " " .. look.label, look.colour } }
+	end
 	if (r.asked or 0) > 0 then
-		out[2] = { " ?" .. r.asked, c.yellow }
+		out[#out + 1] = { " ?" .. r.asked, c.yellow }
 	end
 	local age = (r.updated or 0) > 0 and M.age(now - r.updated) or ""
 	local aged = age ~= "" and f.concat(out, { { " · " .. age, dim } }) or out
@@ -118,6 +124,16 @@ local function doing(r, n)
 	return { { text or "Waiting for a prompt", dim } }
 end
 
+--- What the agent reports, on at most two rows, or none.
+local function report(r, n)
+	local said = f.report(r)
+	local rows = f.wrap(said and said[1], n)
+	if #rows > 2 then
+		rows = { rows[1], f.fit(f.concat(rows[2], { { " …" } }), n) }
+	end
+	return rows
+end
+
 local function model(r, th, n)
 	local left = { { r.model or r.agent or "agent", { fg = th.agent } } }
 	local level = f.efforts[r.effort]
@@ -152,9 +168,15 @@ function M.card(r, w, o)
 	local heading = mark .. title(r)
 	local rows = f.top_section(w, accent, heading, badge(r, o.now, w, heading), function(n)
 		local body = { doing(r, n), model(r, th, n), place(r, th, o.all, n, o.home) }
-		-- In place of the rows below the question, so that all cards are as tall.
-		for i, row in ipairs(countdown(r, n, o.now)) do
-			body[i + 1] = row
+		-- In place of other rows, so that all cards are as tall. What the user
+		-- has to know stays above a report.
+		local over, from = countdown(r, n, o.now), 2
+		if #over == 0 then
+			local stopped = r.own_state == "blocked" or r.own_state == "error"
+			over, from = report(r, n), (r.ask or stopped and r.msg) and 2 or 1
+		end
+		for i, row in ipairs(over) do
+			body[from + i - 1] = row
 		end
 		return body
 	end)

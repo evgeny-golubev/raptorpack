@@ -209,6 +209,18 @@ equal(auto[2].autopilot, true, "on without a clock")
 equal(auto[2].ask.ends or auto[2].ask.answer, nil, "no clock")
 equal(auto[3].autopilot, nil, "not on Autopilot")
 
+-- What the agents report.
+local reported = D.rows({
+	agents = {
+		{ block_id = "a", stage = { kind = "planning", text = "Reading it" } },
+		{ block_id = "b", result = { kind = "good", text = "Fixed" } },
+		{ block_id = "c" },
+	},
+})
+equal(reported[1].stage.text, "Reading it", "a stage")
+equal(reported[2].result.kind .. " " .. reported[2].result.text, "good Fixed", "a result")
+equal(reported[3].stage or reported[3].result, nil, "no report")
+
 -- An empty snapshot.
 for _, empty in ipairs({ {}, { agents = {}, runs_read = true } }) do
 	local none = D.rows(empty)

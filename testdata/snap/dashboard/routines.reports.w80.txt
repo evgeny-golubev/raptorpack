@@ -1,0 +1,29 @@
+╭ ROUTINES ───────────────────────────────────────────────────────── 8 · + add ╮
+│ ~/api                                                                        │
+│ ● API docs                            by hand  planning · Reading the routes │
+│ ● Changelog                               today 17:00  ■ "Nothing to review" │
+│ ○ Dependencies                                       off  new, from claude-1 │
+│ ● Nightly review                      tomorrow 07:00  ✗ "2 tests still fail" │
+│ ● Release check                                    tomorrow 08:15  needs you │
+│ ● Triage                                            tomorrow 09:00  ! missed │
+│ ~/api/internal                                                               │
+│ ● Flaky tests                                     Mon 28 Dec 06:00  ✕ failed │
+│ ~/docs                                                                       │
+│ ● Spelling                                                    tomorrow 09:00 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Nightly review ─────────────────────────────────────────────── ● on · ✗ done ╮
+│ Review the commits of the last day.                                          │
+│ Name the risky ones first.                                                   │
+│                                                                              │
+│ Folder      ~/api                                                            │
+│ Agent       codex                                                            │
+│ Schedule    every day 07:00                                                  │
+│ Next start  tomorrow 07:00                                                   │
+│ Added by    you                                                              │
+│ Result      "2 tests still fail"                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ RUNS ───────────────────────────────────────────────────────────────────── 3 ╮
+│ today 07:00       ✗ done    6m   "2 tests still fail"                        │
+│ yesterday 07:00   ■ done    5m   ended without a result                      │
+│ Mon 21 Dec 07:00  ✕ failed  10m  it reached its time limit                   │
+╰──────────────────────────────────────────────────────────────────────────────╯

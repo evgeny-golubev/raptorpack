@@ -45,12 +45,14 @@ local function runs_of(r)
 	return r and type(r.runs) == "table" and r.runs or {}
 end
 
---- The look of a routine's or a run's state, or nil. There is room for a word
---- beside the mark of a done one.
-local function look_of(state)
+--- The look of `state` of `r`, a routine or a run, or nil. There is room for a
+--- word beside the mark of a done one, which is that of its report if it has one.
+local function look_of(state, r)
 	local look = theme.routines[state]
 	if state == "done" then
-		return { label = look.label .. " " .. theme.looks.done.label, colour = look.colour }
+		local _, mark = f.report(r)
+		mark = mark or { look.mark, look.colour }
+		return { label = mark[1] .. " " .. theme.looks.done.label, colour = mark[2] }
 	end
 	return look
 end
@@ -119,7 +121,7 @@ end
 
 local function details_box(r, w, home)
 	local state = r.on and { "● on", f.colours.mint } or { "○ off", dim }
-	local look = look_of(r.state)
+	local look = look_of(r.state, r)
 	local right = look and { state, { " · ", dim }, { look.label, look.colour } } or { state }
 	return f.top_section(w, violet, plain(r.name), right, function(n)
 		local rows = prompt_rows(r.prompt, n)
@@ -137,16 +139,24 @@ local function details_box(r, w, home)
 		if plain(r.missed) ~= "" then
 			field(rows, n, "Missed", plain(r.missed), f.colours.yellow)
 		end
+		local said, mark = f.report(r)
+		if said then
+			field(rows, n, mark and "Result" or "Stage", said[1], said[2])
+		end
 		return rows
 	end)
 end
 
---- What a run says for itself: why it failed, or its answer.
+--- What a run says for itself: why it failed, what its agent reports, or its
+--- answer.
 local function outcome(run)
 	if run.state == "skipped" then
 		return "the run before it was still going", dim
 	end
-	local why = plain(run.error)
+	local why, said = plain(run.error), f.report(run)
+	if why == "" and said then
+		return said[1], said[2]
+	end
 	return why ~= "" and why or plain(run.answer)
 end
 
@@ -161,7 +171,7 @@ local function runs_box(r, w, cache, now)
 		for i, run in ipairs(runs) do
 			-- Only the routine knows that the agent of its run needs the user.
 			local waits = run.state == "running" and r.state == "blocked"
-			local look = look_of(waits and "blocked" or run.state) or { label = plain(run.state) }
+			local look = look_of(waits and "blocked" or run.state, run) or { label = plain(run.state) }
 			local took = run.state ~= "skipped" and cards.run_length((run.ended or now) - run.started) or ""
 			cells[i] = {
 				{ plain(run.when), run.id == cache.run and { reverse = true } or nil },

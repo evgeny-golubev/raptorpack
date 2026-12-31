@@ -1,0 +1,17 @@
+╭ ROUTINES ───────────────── 8 · + add ╮ ╭ Nightly review ────────────────────────────────────────────── ● on · ✗ done ╮
+│ ~/api                                │ │ Review the commits of the last day.                                         │
+│ ● API docs          by hand  running │ │ Name the risky ones first.                                                  │
+│ ● Changelog           today 17:00  ■ │ │                                                                             │
+│ ○ Dependencies    new, from claude-1 │ │ Folder      ~/api                                                           │
+│ ● Nightly review   tomorrow 07:00  ✗ │ │ Agent       codex                                                           │
+│ ● Release check    tomorrow 08:15  ? │ │ Schedule    every day 07:00                                                 │
+│ ● Triage    tomorrow 09:00  ! missed │ │ Next start  tomorrow 07:00                                                  │
+│ ~/api/internal                       │ │ Added by    you                                                             │
+│ ● Flaky tests    Mon 28 Dec 06:00  ✕ │ │ Result      "2 tests still fail"                                            │
+│ ~/docs                               │ ╰─────────────────────────────────────────────────────────────────────────────╯
+│ ● Spelling            tomorrow 09:00 │
+╰──────────────────────────────────────╯ ╭ RUNS ──────────────────────────────────────────────────────────────────── 3 ╮
+                                         │ today 07:00       ✗ done    6m   "2 tests still fail"                       │
+                                         │ yesterday 07:00   ■ done    5m   ended without a result                     │
+                                         │ Mon 21 Dec 07:00  ✕ failed  10m  it reached its time limit                  │
+                                         ╰─────────────────────────────────────────────────────────────────────────────╯

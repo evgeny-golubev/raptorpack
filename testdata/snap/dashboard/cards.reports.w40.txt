@@ -1,0 +1,35 @@
+╭ claude-1 · Fi… ─ ● needs you ?1 · 1m ╮
+│ implementing · An index replaces     │
+│ reading every note                   │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+╭ codex-1 · Publis… ─ ● needs you · 2m ╮
+│ Push to https://•••@git.example/sit… │
+│ waiting · The site is built, only    │
+│ the push is left                     │
+╰──────────────────────────────────────╯
+╭ pi-1 ───────────────── ✕ failed · 8m ╮
+│ The link check failed                │
+│ "The search takes 20 ms and all      │
+│ tests pass"                          │
+╰──────────────────────────────────────╯
+╭ codex-1 ⇄ · Review… ─ ● working · 3m ╮
+│ reviewing · The new token refresh    │
+│ looks right, now the tests of the …  │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+╭ claude-1 · Write a g… ─ ✗ done · 12m ╮
+│ "The guide says nothing of the old   │
+│ hooks, as nobody knows which of the… │
+│ ⌂ ~/docs                 work › docs │
+╰──────────────────────────────────────╯
+╭ claude-1 · Dark theme ─ ✓ idle · 40m ╮
+│ "The search takes 20 ms and all      │
+│ tests pass"                          │
+│ ⌂ ~/site                 home › site │
+╰──────────────────────────────────────╯
+╭ claude-2 · Release no… ─ ■ idle · 3h ╮
+│ "Nothing to review"                  │
+│ Opus 4.7            ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯

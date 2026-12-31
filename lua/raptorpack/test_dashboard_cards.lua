@@ -1,5 +1,5 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
--- UPDATE=1 rewrites the goldens testdata/snap/dashboard/cards.w80.txt and .w120.txt.
+-- UPDATE=1 rewrites the goldens testdata/snap/dashboard/cards.*.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local modules = { "format", "theme", "box_agents_open", "dashboard_data", "dashboard_cards" }
 local M = {}
@@ -69,12 +69,20 @@ local function card(fields, w, o)
 	return C.card(D.rows({ agents = { fields } })[1], w, o)
 end
 
+local reports = D.rows(rex.json.decode(assert(read(snap_dir .. "dashboard_reports.json"))).data)
+
 local tests = {}
 
 function tests.goldens()
-	for _, cols in ipairs({ 80, 120 }) do
-		local got = screen(C.cards(rows, every, cols, { all = true, now = now, home = "/src" }))
-		local path = snap_dir .. "dashboard/cards.w" .. cols .. ".txt"
+	for _, case in ipairs({
+		{ rows, 80, "cards.w80" },
+		{ rows, 120, "cards.w120" },
+		{ reports, 80, "cards.reports.w80" },
+		{ reports, 120, "cards.reports.w120" },
+		{ reports, 40, "cards.reports.w40" },
+	}) do
+		local got = screen(C.cards(case[1], every, case[2], { all = true, now = now, home = "/src" }))
+		local path = snap_dir .. "dashboard/" .. case[3] .. ".txt"
 		if update then
 			local file = assert(io.open(path, "w"))
 			file:write(got)
@@ -320,6 +328,83 @@ function tests.countdown()
 			end
 		end
 	end
+end
+
+function tests.reports()
+	local c = f.colours
+	local good, bad = { kind = "good", text = "Fixed" }, { kind = "bad", text = "2 fail" }
+	local neutral, stage = { kind = "neutral", text = "None" }, { kind = "planning", text = "Reading it" }
+	local said = "planning · Reading it"
+	for _, case in ipairs({
+		{ { state = "working", stage = stage, msg = "Reads" }, said, "● working", M.theme.of("pi").accent },
+		{ { state = "working", stage = stage, asked = 1 }, said, "● needs you", "red" },
+		{ { state = "blocked", stage = stage }, said, "● needs you", "red" },
+		{ { state = "done", result = good, msg = "Ready" }, '"Fixed"', "✓", c.mint.fg, "done" },
+		{ { state = "idle", result = bad }, '"2 fail"', "✗", "red", "idle" },
+		{ { state = "done", result = neutral }, '"None"', "■", c.grey.fg, "done" },
+		{ { state = "done", result = bad, asks = true }, '"2 fail"', "? asks you", "yellow" },
+		{ { state = "error", result = good }, '"Fixed"', "✕ failed", 209 },
+	}) do
+		local r, words, mark, colour, label = unpack(case)
+		r.agent, r.folder, r.model = "pi", "/src/app", "GPT 5.5"
+		local drawn = card(r, 60)
+		has({ drawn[1] }, "─ " .. mark .. (label and " " .. label or ""))
+		has({ drawn[2] }, "│ " .. words .. "  ")
+		has({ drawn[3] }, "GPT 5.5")
+		has({ drawn[4] }, "⌂ /src/app")
+		local got
+		for _, s in ipairs(drawn[1]) do
+			got = got or s[1] == mark and s[2].fg
+		end
+		equal(got, colour, mark .. "'s colour")
+	end
+end
+
+function tests.a_report_has_two_rows()
+	local r = { agent = "pi", state = "done", folder = "/src/app", model = "GPT 5.5" }
+	r.result = { kind = "good", text = "The search takes 20 ms and all of the tests pass" }
+	local drawn = card(r, 40)
+	has({ drawn[2] }, '│ "The search takes 20 ms and all of ')
+	has({ drawn[3] }, '│ the tests pass"  ')
+	has({ drawn[4] }, "⌂ /src/app")
+	r.result.text = string.rep("word ", 40)
+	drawn = card(r, 40)
+	has({ drawn[3] }, "word … │")
+	has({ drawn[4] }, "⌂ /src/app")
+	for n = 1, 120 do
+		r.result.text = string.rep("yes no é ", 20):sub(1, n)
+		for w = 1, 60 do
+			drawn = card(r, w)
+			equal(#drawn, #card({ agent = "pi" }, w), "as tall as other cards")
+			for _, row in ipairs(drawn) do
+				equal(rex.text.width(text(row)), w, "a row's width")
+			end
+		end
+	end
+end
+
+function tests.what_the_user_has_to_know_stays_above_a_report()
+	local r = { agent = "claude", state = "blocked", msg = "Push it?", folder = "/src/app" }
+	r.stage = { kind = "waiting", text = "Only the push is left" }
+	local drawn = card(r, 60)
+	has({ drawn[2] }, "│ Push it?  ")
+	has({ drawn[3] }, "│ waiting · Only the push is left  ")
+	has({ drawn[4] }, "⌂ /src/app")
+	r.state, r.stage, r.result = "error", nil, { kind = "good", text = "Fixed" }
+	drawn = card(r, 60)
+	has({ drawn[2] }, "│ Push it?  ")
+	has({ drawn[3] }, '│ "Fixed"  ')
+	has(drawn, "✓", false)
+	r.state, r.result, r.stage = "blocked", nil, { kind = "waiting", text = "For an answer" }
+	r.block_id, r.ask = "b", { id = "q1", text = "Which color?", count = 1 }
+	drawn = card(r, 60)
+	has({ drawn[2] }, "│ ? Which color?  ")
+	has({ drawn[3] }, "│ waiting · For an answer  ")
+	r.autopilot, r.ask.ends, r.ask.answer = true, now + 8, "Red"
+	drawn = card(r, 60)
+	has({ drawn[3] }, "│   autopilot · Red in 8s  ")
+	has({ drawn[4] }, "⌂ /src/app")
+	has(drawn, "For an answer", false)
 end
 
 function tests.states()

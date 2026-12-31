@@ -222,7 +222,9 @@ func TestSnapFixtures(t *testing.T) {
 	snapFixture(t, filepath.Join(folder, dashboardName+".json"), got)
 	checkDashboardFixture(t, dir)
 
-	for name, s := range map[string]dashboard.Snapshot{"question": dashboardAsking(board), "autopilot": dashboardOnAutopilot(board)} {
+	for name, s := range map[string]dashboard.Snapshot{
+		"question": dashboardAsking(board), "autopilot": dashboardOnAutopilot(board), "reports": dashboardReporting(board),
+	} {
 		data, err = json.Marshal(s)
 		uiMust(t, err)
 		dir = t.TempDir()
@@ -981,6 +983,54 @@ func dashboardOnAutopilot(s dashboard.Snapshot) dashboard.Snapshot {
 	s.Agents[0].Ask.SetClock(time.Unix(goldenClock+8, 0), "Yes; Until the next major release")
 	i := slices.IndexFunc(s.Agents, func(a dashboard.Agent) bool { return a.BlockID == "block:3" })
 	s.Agents[i].Autopilot = true
+	return s
+}
+
+// dashboardReporting is the Dashboard s with a report of each agent and of most routines.
+func dashboardReporting(s dashboard.Snapshot) dashboard.Snapshot {
+	report := func(kind, text string) transcript.Report { return transcript.Report{Kind: kind, Text: text} }
+	good, bad := report("good", "The search takes 20 ms and all tests pass"), report("bad", "2 tests still fail")
+	neutral := report("neutral", "Nothing to review")
+
+	s.Agents = slices.Clone(s.Agents)
+	for i := range s.Agents {
+		a := &s.Agents[i]
+		switch a.BlockID {
+		case "block:1":
+			a.Stage = report("implementing", "An index replaces reading every note")
+		case "block:2":
+			a.Stage = report("reviewing", "The new token refresh looks right, now the tests of the expired token")
+		case "block:3":
+			a.Result = neutral
+		case "block:4":
+			a.Result = report("bad", "The guide says nothing of the old hooks, as nobody knows which of them are still used, and its last example fails on a new Mac")
+		case "block:5", "block:7":
+			a.Result = good
+		case "block:6":
+			a.Stage = report("waiting", "The site is built, only the push is left")
+		}
+	}
+
+	s.Routines = slices.Clone(s.Routines)
+	for i := range s.Routines {
+		r := &s.Routines[i]
+		r.Runs = slices.Clone(r.Runs)
+		switch r.Name {
+		case "API docs":
+			r.Stage = report("planning", "Reading the routes")
+			r.Runs[0].Stage = r.Stage
+		case "Changelog":
+			r.State, r.Result = string(routine.Done), neutral
+			r.Runs[0].State, r.Runs[0].Result = routine.Done, neutral
+		case "Flaky tests":
+			r.Result, r.Runs[0].Result = good, good
+		case "Nightly review":
+			r.Result, r.Runs[0].Result, r.Runs[1].NoResult = bad, bad, true
+		case "Release check":
+			r.Stage = report("reviewing", "The tests of main run")
+			r.Runs[0].Stage = r.Stage
+		}
+	}
 	return s
 }
 

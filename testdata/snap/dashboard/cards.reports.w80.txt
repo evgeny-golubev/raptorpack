@@ -1,0 +1,35 @@
+╭ claude-1 · Fix the login ─────────────────────────────── ● needs you ?1 · 1m ╮
+│ implementing · An index replaces reading every note                          │
+│ Opus 4.7  ▮▮▮▯▯ high                                        ctx ▰▰▰▱▱▱▱▱ 43% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ codex-1 · Publish the site ──────────────────────────────── ● needs you · 2m ╮
+│ Push to https://•••@git.example/site?                                        │
+│ waiting · The site is built, only the push is left                           │
+│ ⌂ ~/site                                                         home › site │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ pi-1 ───────────────────────────────────────────────────────── ✕ failed · 8m ╮
+│ The link check failed                                                        │
+│ "The search takes 20 ms and all tests pass"                                  │
+│ ⌂ ~/docs                                                         work › docs │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ codex-1 ⇄ · Review the login change ───────────────────────── ● working · 3m ╮
+│ reviewing · The new token refresh looks right, now the tests of the expired  │
+│ token                                                                        │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ claude-1 · Write a guide for people who come from the old ve… ─ ✗ done · 12m ╮
+│ "The guide says nothing of the old hooks, as nobody knows which of them are  │
+│ still used, and its last example fails on a new Mac"                         │
+│ ⌂ ~/docs                                                         work › docs │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ claude-1 · Dark theme ───────────────────────────────────────── ✓ idle · 40m ╮
+│ "The search takes 20 ms and all tests pass"                                  │
+│ Opus 4.7                                                    ctx ▰▰▱▱▱▱▱▱ 27% │
+│ ⌂ ~/site                                                         home › site │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ claude-2 · Release notes ─────────────────────────────────────── ■ idle · 3h ╮
+│ "Nothing to review"                                                          │
+│ Opus 4.7                                                    ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯

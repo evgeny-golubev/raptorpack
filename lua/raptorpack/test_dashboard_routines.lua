@@ -1,6 +1,7 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server, TZ=UTC). The page's
--- goldens are in test_dashboard_view.lua, and its keys in
--- test_dashboard_keys.lua.
+-- other goldens are in test_dashboard_view.lua, and its keys in
+-- test_dashboard_keys.lua. UPDATE=1 rewrites the goldens
+-- testdata/snap/dashboard/routines.reports.*.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local names = {
 	"format",
@@ -56,6 +57,17 @@ local function lacks(rows, needle)
 	end
 end
 
+local function read(path)
+	local file = io.open(path, "r")
+	if not file then
+		return nil
+	end
+	local s = file:read("*a")
+	file:close()
+	return s
+end
+
+local snap_dir = dir .. "../../testdata/snap/"
 local clock = modules.view.clock()
 
 local function routine(fields)
@@ -82,6 +94,21 @@ local function page(list, cols, cache, height)
 end
 
 local tests = {}
+
+function tests.goldens()
+	local list = rex.json.decode(assert(read(snap_dir .. "dashboard_reports.json"))).data.routines
+	for _, cols in ipairs({ 160, 120, 80, 40 }) do
+		local got = screen(page(list, cols, { routine = "Nightly review" })):gsub("%s+\n", "\n")
+		local path = snap_dir .. "dashboard/routines.reports.w" .. cols .. ".txt"
+		if os.getenv("UPDATE") == "1" then
+			local file = assert(io.open(path, "w"))
+			file:write(got)
+			file:close()
+		elseif got ~= read(path) then
+			error(path .. ": got\n" .. got .. "want\n" .. tostring(read(path)))
+		end
+	end
+end
 
 function tests.groups_by_folder()
 	local list = {
@@ -168,6 +195,64 @@ function tests.runs()
 	has(page({ routine({ runs = ten }) }), "─ the last 10 ╮")
 	out = page({ routine({ runs = { run(1, { answer = "the answer" }) } }) }, 40)
 	has(out, "\n│   the answer ")
+end
+
+--- The style of the last span with this text, which is not in the list.
+local function style(rows, words)
+	local found
+	for _, row in ipairs(rows) do
+		for _, s in ipairs(row) do
+			if s[1] == words then
+				found = s[2] or {}
+			end
+		end
+	end
+	return found or error(words .. ": no span in\n" .. screen(rows), 2)
+end
+
+function tests.reports()
+	local c = f.colours
+	local good, bad = { kind = "good", text = "Fixed" }, { kind = "bad", text = "2 fail" }
+	local neutral, stage = { kind = "neutral", text = "None" }, { kind = "planning", text = "Reading it" }
+	local none, said = "ended without a result", "planning · Reading it"
+	for _, case in ipairs({
+		{ { state = "done", result = good }, "✓ done", c.mint, "Result", '"Fixed"' },
+		{ { state = "done", result = bad }, "✗ done", c.red, "Result", '"2 fail"' },
+		{ { state = "done", result = neutral }, "■ done", c.grey, "Result", '"None"' },
+		{ { state = "done", no_result = true }, "■ done", c.yellow, "Result", none },
+		{ { state = "running", stage = stage }, "running", c.blue, "Stage", said },
+		{ { state = "blocked", stage = stage }, "needs you", c.red, "Stage", said },
+		{ { state = "failed", result = good }, "✕ failed", modules.theme.looks.error.colour, "Result", '"Fixed"' },
+	}) do
+		local r, label, colour, field, words = unpack(case)
+		local one = run(1, r)
+		one.state = r.state == "blocked" and "running" or r.state
+		r.runs = { one }
+		local out = page({ routine(r) }, 160)
+		has(out, "● on · " .. label .. " ╮")
+		has(out, field .. string.rep(" ", 12 - #field) .. words .. "  ")
+		has(out, "today 07:00  " .. label .. "  6m  " .. words .. "  ")
+		equal(style(out, label).fg, colour.fg, label .. "'s colour")
+		equal(style(out, words).fg, words == none and "yellow" or nil, words .. " in its colour")
+	end
+	local out = page(
+		{ routine({ state = "failed", runs = { run(1, { state = "failed", error = "no login", result = good }) } }) },
+		160
+	)
+	has(out, "✕ failed  6m  no login  ")
+	lacks(out, "✓")
+end
+
+function tests.a_long_report_shows_in_full()
+	local r = routine({ state = "done", result = { kind = "good", text = string.rep("word ", 30) .. "end" } })
+	for _, cols in ipairs({ 160, 80, 40, 30 }) do
+		local out = page({ r }, cols)
+		has(out, 'Result      "word')
+		has(out, 'end"')
+		for i, row in ipairs(out) do
+			equal(f.width(row) <= cols, true, "row " .. i .. " at " .. cols)
+		end
+	end
 end
 
 function tests.what_to_keep_in_view()

@@ -528,9 +528,9 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 22
 
-- [ ] the cards and the Routines page show them with the sidecar's marks; a card gives the sentence up to two lines
-- [ ] write tests for each state and the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] the cards and the Routines page show them with the sidecar's marks; a card gives the sentence up to two lines
+- [x] write tests for each state and the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 24: Verify acceptance criteria
 

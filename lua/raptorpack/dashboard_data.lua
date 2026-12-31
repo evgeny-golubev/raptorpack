@@ -52,6 +52,8 @@ local function row(a)
 			ends = ask.ends,
 			answer = ask.answer,
 		},
+		stage = a.stage,
+		result = a.result,
 		msg = M.clean(a.msg),
 		updated = a.updated,
 		model = M.clean(a.model),
