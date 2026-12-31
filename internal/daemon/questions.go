@@ -196,7 +196,8 @@ func (q *questions) hold(ctx context.Context, who process, p wire.HookQuestion, 
 	defer q.mu.Unlock()
 	one := q.held[who]
 	if one == nil || one.id != p.ID {
-		if one != nil && asked < one.asked {
+		// The one without an ID is over since then, see toolRan.
+		if one != nil && (asked < one.asked || one.id == "" && asked == one.asked) {
 			return wire.HookAnswers{Over: true}, nil
 		}
 		maps.DeleteFunc(q.held, func(p process, _ *question) bool { return ended(p) })
@@ -503,7 +504,8 @@ func (r *reading) over(one *question) bool {
 	switch {
 	case !isOpen(state, one.texts):
 		at, _ := time.Parse(time.RFC3339, state.At)
-		return r.seen != nil || turn.At > one.asked || turn.MS != nil && at.Unix() > one.asked
+		return r.seen != nil || turn.At > one.asked || turn.MS != nil && at.Unix() > one.asked ||
+			turn.Stopped && turn.At+*turn.MS/1000 >= one.asked // also after Esc in the same second
 	case r.seen != state:
 		r.seen, r.turn = state, turn.MS
 		return false

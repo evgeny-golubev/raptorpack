@@ -253,6 +253,7 @@ func (claudeParser) prompt(s *State, text string) {
 	text = strings.Trim(text, space)
 	interrupted := strings.HasPrefix(text, "[Request interrupted")
 	if interrupted {
+		clear(s.Waiting)
 		s.stopTurn()
 	}
 	if command, ok := claudeTag(text, "command-name"); ok {

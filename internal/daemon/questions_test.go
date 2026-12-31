@@ -289,6 +289,25 @@ func TestTranscriptEndsAQuestion(t *testing.T) {
 		time.Sleep(soon)
 		d.wantOver("Esc", "q", hook)
 	})
+	inQuestionTrial(t, "Esc in the second of the question", func(_ *testing.T, d *questionTrial) {
+		hook := d.asks("q")
+		d.records(callOf("a", plainColour), resultOf("a"), interrupts)
+		time.Sleep(soon)
+		d.wantOver("Esc", "q", hook)
+	})
+	inQuestionTrial(t, "Esc without a result before the first look", func(_ *testing.T, d *questionTrial) {
+		hook := d.asks("q")
+		d.records(callOf("a", plainColour), interrupts)
+		time.Sleep(soon)
+		d.wantOver("Esc", "q", hook)
+	})
+	inQuestionTrial(t, "asked after an earlier Esc", func(_ *testing.T, d *questionTrial) {
+		d.records(callOf("a", plainColour), interrupts)
+		time.Sleep(5 * time.Second)
+		d.asks("q")
+		time.Sleep(soon)
+		d.wants("not in the transcript yet", "q", wire.QuestionOpen)
+	})
 	inQuestionTrial(t, "over while the daemon was away", func(_ *testing.T, d *questionTrial) {
 		asked := time.Now().Unix()
 		d.records(callOf("a", plainColour))
@@ -346,6 +365,7 @@ func TestNewerQuestion(t *testing.T) {
 		d.toolRan(d.who, askTool)
 		time.Sleep(time.Second)
 		d.wantOver("the old one", "old", d.holds(d.t.Context(), "old", asked))
+		d.wantOver("one of the same second", "late", d.holds(d.t.Context(), "late", asked+3))
 		d.asks("new")
 		d.wants("the next one", "new", wire.QuestionOpen)
 	})
