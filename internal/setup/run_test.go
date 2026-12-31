@@ -1215,7 +1215,7 @@ func TestRunUninstallStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nothing tells any more that the empty lists were ours.
-	want := strings.Replace(runSettings, "    ]\n  },", "    ],\n    \"SessionStart\": [],\n    \"PostToolUse\": []\n  },", 1)
+	want := strings.Replace(runSettings, "    ]\n  },", "    ],\n    \"SessionStart\": [],\n    \"PostToolUse\": [],\n    \"PermissionRequest\": []\n  },", 1)
 	editWant(t, h.json, want, 0o640)
 	editWant(t, h.json+backupSuffix, runSettings, 0o640)
 }

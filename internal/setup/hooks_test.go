@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,6 +45,9 @@ var hookCases = []hookCase{
   ],
   "PostToolUse": [
     {"hooks": [{"type": "command", "command": "'/opt/my tools/raptorpack' hook claude post-tool"}]}
+  ],
+  "PermissionRequest": [
+    {"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": "'/opt/my tools/raptorpack' hook claude question", "timeout": 86400}]}
   ]
 }}`,
 	},
@@ -214,6 +218,57 @@ func TestHooksWithoutAFile(t *testing.T) {
 	}
 }
 
+func TestClaudeHooksUpgradeFrom28(t *testing.T) {
+	h := newItemHome(t)
+	c := hookCases[0]
+	hookStub(t, c.program, c.version, "0")
+	editPut(t, h.json, c.before, 0o600)
+	before := h.snapshot()
+
+	old := h.hookItem(c.id, hookBinary)
+	ours := &old.changes[0].ours
+	ours.Entries = slices.DeleteFunc(ours.Entries, func(e jsonEntry) bool { return e.Path[1] == "PermissionRequest" })
+	p, err := old.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Apply(p); err != nil {
+		t.Fatal(err)
+	}
+
+	h.hookState(c.id, hookBinary, Outdated, "")
+	h.hookApply(c.id, hookBinary)
+	hookWantJSON(t, h.json, c.after)
+	h.hookRemove(c.id)
+	h.wantSnapshot(before)
+}
+
+func TestClaudeHooksBesideTheUsersPermissionRequest(t *testing.T) {
+	const theirs = `{"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": "theirs"}]}`
+	const alone = `{
+  "hooks": {
+    "PermissionRequest": [
+      ` + theirs + `
+    ]
+  }
+}
+`
+	h := newItemHome(t)
+	hookStub(t, "claude", "2.1.347 (Claude Code)", "0")
+	editPut(t, h.json, alone, 0o600)
+	h.hookApply("hooks-claude", hookBinary)
+	h.hookRemove("hooks-claude")
+	editWant(t, h.json, alone, 0o600)
+
+	// Added later, to the list that setup made.
+	editPut(t, h.json, "{}\n", 0o600)
+	h.hookApply("hooks-claude", hookBinary)
+	h.edit(h.json, `"PermissionRequest": [`, `"PermissionRequest": [`+theirs+`,`)
+	h.hookState("hooks-claude", hookBinary, Current, "")
+	h.hookRemove("hooks-claude")
+	hookWantJSON(t, h.json, alone)
+}
+
 func TestHooksFollowTheBinary(t *testing.T) {
 	for _, c := range hookCases {
 		t.Run(c.id, func(t *testing.T) {
@@ -300,9 +355,10 @@ func TestHooksRunKnownEvents(t *testing.T) {
 	}
 	for id, want := range map[string]map[string]string{
 		"hooks-claude": {
-			"SessionStart": "3 hook claude wait",
-			"Stop":         "3 hook claude wait",
-			"PostToolUse":  "3 hook claude post-tool",
+			"SessionStart":      "3 hook claude wait",
+			"Stop":              "3 hook claude wait",
+			"PostToolUse":       "3 hook claude post-tool",
+			"PermissionRequest": "3 hook claude question",
 		},
 		"hooks-codex": {
 			"SessionStart": "3 hook codex session-start",

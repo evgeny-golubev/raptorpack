@@ -122,9 +122,9 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 1
 
-- [ ] `PermissionRequest` with the matcher `AskUserQuestion` and `wait`'s timeout; `groupEntry` learns a matcher; uninstall takes it out again
-- [ ] write tests for: setup twice, an upgrade from 2.8's hooks, uninstall beside a user's own `PermissionRequest` hook, and what uninstall leaves
-- [ ] run tests - must pass
+- [x] `PermissionRequest` with the matcher `AskUserQuestion` and `wait`'s timeout; `groupEntry` learns a matcher; uninstall takes it out again
+- [x] write tests for: setup twice, an upgrade from 2.8's hooks, uninstall beside a user's own `PermissionRequest` hook, and what uninstall leaves
+- [x] run tests - must pass
 
 ### Task 3: Held questions in the daemon
 

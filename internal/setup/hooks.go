@@ -14,7 +14,8 @@ import (
 // hookGroup is an item in an event's array of Claude and Codex. Without a
 // matcher it runs for every tool and every kind of start.
 type hookGroup struct {
-	Hooks []hookHandler `json:"hooks"`
+	Matcher string        `json:"matcher,omitempty"`
+	Hooks   []hookHandler `json:"hooks"`
 }
 
 // hookHandler is an item in an event's array of agy, which has no groups there.
@@ -36,19 +37,21 @@ func claudeHooks(env Env) Item {
 		Timeout: 24 * 60 * 60, AsyncRewake: true,
 	}
 	postTool := hookHandler{Type: "command", Command: hookCommand(env, "claude post-tool")}
+	question := hookHandler{Type: "command", Command: hookCommand(env, "claude question"), Timeout: wait.Timeout}
 	return agentItem(env, Item{
 		ID: idClaudeHooks, Title: "Claude Code hooks", program: "claude",
 		unavailable: func() string { return claudeUnavailable(env) },
 	}, "CLAUDE_CONFIG_DIR", ".claude", jsonEntries("settings.json",
-		groupEntry(env, "SessionStart", wait),
-		groupEntry(env, "Stop", wait),
-		groupEntry(env, "PostToolUse", postTool),
+		groupEntry(env, "SessionStart", "", wait),
+		groupEntry(env, "Stop", "", wait),
+		groupEntry(env, "PostToolUse", "", postTool),
+		groupEntry(env, "PermissionRequest", "AskUserQuestion", question),
 	))
 }
 
 func codexHooks(env Env) Item {
 	entry := func(event, ours string) jsonEntry {
-		return groupEntry(env, event, hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
+		return groupEntry(env, event, "", hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
 	}
 	return agentItem(env, Item{
 		ID: idCodexHooks, Title: "Codex hooks", program: "codex",
@@ -81,7 +84,7 @@ func agyHooks(env Env) Item {
 
 func grokHooks(env Env) Item {
 	entry := func(event, ours string) jsonEntry {
-		return groupEntry(env, event, hookHandler{Type: "command", Command: hookCommand(env, "grok "+ours)})
+		return groupEntry(env, event, "", hookHandler{Type: "command", Command: hookCommand(env, "grok "+ours)})
 	}
 	return agentItem(env, Item{
 		ID: idGrokHooks, Title: "Grok hooks", program: "grok",
@@ -109,8 +112,9 @@ func agentItem(env Env, it Item, variable, folder string, c change) Item {
 	return it
 }
 
-func groupEntry(env Env, event string, h hookHandler) jsonEntry {
-	return jsonEntry{Path: []string{"hooks", event}, Item: true, Value: hookGroup{Hooks: []hookHandler{h}}, Mark: hookMark(env, h.Command)}
+func groupEntry(env Env, event, matcher string, h hookHandler) jsonEntry {
+	return jsonEntry{Path: []string{"hooks", event}, Item: true,
+		Value: hookGroup{Matcher: matcher, Hooks: []hookHandler{h}}, Mark: hookMark(env, h.Command)}
 }
 
 // hookMark is the command without the binary's folder, so that the hook of an

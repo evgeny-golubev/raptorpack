@@ -470,7 +470,7 @@ func TestClaudePluginRenamedWithHooks(t *testing.T) {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.Hooks) != 3 || settings.StatusLine == nil || len(settings.PluginConfigs) != 2 || settings.PluginConfigs[claudePluginID] == nil {
+	if len(settings.Hooks) != 4 || settings.StatusLine == nil || len(settings.PluginConfigs) != 2 || settings.PluginConfigs[claudePluginID] == nil {
 		t.Errorf("settings.json:\n%s", data)
 	}
 
