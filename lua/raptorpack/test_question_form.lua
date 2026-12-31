@@ -343,6 +343,12 @@ function tests.a_daemon_that_is_gone()
 	equal(#st.runs, 0, "an early Enter answers nothing")
 end
 
+function tests.a_page_key_before_the_question_is_drawn()
+	local b = open({ store })
+	press(b, "pageup", "pagedown")
+	has(b, "▸ ")
+end
+
 function tests.a_small_float()
 	local long =
 		{ question = "First " .. string.rep("word ", 100) .. "last?", header = "", multiSelect = false, options = {} }

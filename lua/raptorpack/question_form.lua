@@ -254,7 +254,9 @@ local function press(self, key, ev)
 	end
 	local one, mine = current(self)
 	if key == "pageup" or key == "pagedown" then
-		cache.top = (cache.top or cache.first) + (key == "pagedown" and cache.page or -cache.page)
+		if cache.page then -- nil before the first draw of the question
+			cache.top = (cache.top or cache.first) + (key == "pagedown" and cache.page or -cache.page)
+		end
 		return
 	end
 	st.why, cache.top = nil, nil
