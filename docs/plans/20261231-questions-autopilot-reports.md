@@ -306,11 +306,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 11
 
-- [ ] `ui.json` keeps the user's switch per agent by block, process and its start; it goes with the process. A switch wins over `autopilot.all`
-- [ ] a held question of an agent on Autopilot gets a clock of the full time. At its end the answer goes the same way as the float's: the first option whose label ends with `(Recommended)`, all of them in a multiple choice. If any question of the call has none, each gets: `Autopilot answers here, and the user hasn't seen this question. Decide it yourself, and say in one sentence what you chose and why. This approves no merge, push, post, delete, release or deploy, nor anything else that needs the user's yes.`
-- [ ] opening the float, or the focus coming to the agent's pane after the question came, stops the clock and switches that agent off. A pane that already had the focus doesn't. After more than 10 seconds of wall clock between two looks, and after a daemon restart, the clock starts again in full. A failed answer isn't tried again: the question is the user's
-- [ ] write tests with a fake clock for each of these, for an answer in the terminal in the last moment, for Esc with no panel open, and for a permission prompt and a plan that never get a clock
-- [ ] run tests - must pass
+- [x] `ui.json` keeps the user's switch per agent by block, process and its start; it goes with the process. A switch wins over `autopilot.all`
+- [x] a held question of an agent on Autopilot gets a clock of the full time. At its end the answer goes the same way as the float's: the first option whose label ends with `(Recommended)`, all of them in a multiple choice. If any question of the call has none, each gets: `Autopilot answers here, and the user hasn't seen this question. Decide it yourself, and say in one sentence what you chose and why. This approves no merge, push, post, delete, release or deploy, nor anything else that needs the user's yes.`
+- [x] opening the float, or the focus coming to the agent's pane after the question came, stops the clock and switches that agent off. A pane that already had the focus doesn't. After more than 10 seconds of wall clock between two looks, and after a daemon restart, the clock starts again in full. A failed answer isn't tried again: the question is the user's
+- [x] write tests with a fake clock for each of these, for an answer in the terminal in the last moment, for Esc with no panel open, and for a permission prompt and a plan that never get a clock
+- [x] run tests - must pass
 
 ### Task 13: Switch Autopilot
 

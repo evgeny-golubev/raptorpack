@@ -1,0 +1,600 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const (
+	pilotAll = "autopilot.all = true\n"
+	redByIt  = "Red (Recommended)"
+)
+
+var recommendsRed = []wire.Question{{Text: "Which colour?", Options: []wire.QuestionOption{{Label: "Blue"}, {Label: redByIt}}}}
+
+// pilotTrial is a questionTrial whose Claude is in a pane without the focus, with Autopilot
+// on for all agents and a wait of 10 seconds.
+type pilotTrial struct {
+	*questionTrial
+
+	mu     sync.Mutex
+	pane   wire.AgentPane
+	gone   bool // the pane
+	noRex  bool
+	asleep time.Duration // so far
+}
+
+func newPilotTrial(t *testing.T) *pilotTrial {
+	d := &pilotTrial{questionTrial: newQuestionTrial(t)}
+	d.pane = wire.AgentPane{BlockID: d.who.Block, Agent: "claude", PID: d.who.Agent.PID, Started: d.who.Agent.Started}
+	folder := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	auto := newAutopilot(&settings{path: filepath.Join(folder, "settings.toml"), log: log, level: &slog.LevelVar{}},
+		uiLoad(t, filepath.Join(folder, "ui.json")), log)
+	auto.wall = func() time.Time {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return time.Now().Round(0).Add(d.asleep)
+	}
+	d.questions.mu.Lock()
+	d.auto, d.status = auto, func() wire.Status {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		s := wire.Status{Rex: wire.RexStatus{Connected: !d.noRex, InstanceID: "rex:1"}}
+		if !d.gone {
+			s.Agents = []wire.AgentPane{d.pane}
+		}
+		return s
+	}
+	d.questions.mu.Unlock()
+	d.writes(pilotAll)
+	return d
+}
+
+func (d *pilotTrial) writes(settings string) {
+	d.t.Helper()
+	uiMust(d.t, os.WriteFile(d.auto.settings.path, []byte(settings), 0o600))
+}
+
+// changes is a change that the model sees.
+func (d *pilotTrial) changes(change func()) {
+	d.mu.Lock()
+	change()
+	d.mu.Unlock()
+	d.focusChanged()
+	synctest.Wait()
+}
+
+func (d *pilotTrial) focus(on bool) { d.changes(func() { d.pane.Focused = on }) }
+
+// asksRed has the question in the transcript too, as Claude does before its hook runs.
+func (d *pilotTrial) asksRed(id string) <-chan wire.HookAnswers {
+	d.t.Helper()
+	d.records(callOf(id, recommendsRed))
+	return d.hooks(d.t.Context(), id, recommendsRed)
+}
+
+func (d *pilotTrial) hooks(ctx context.Context, id string, asked []wire.Question) <-chan wire.HookAnswers {
+	got := make(chan wire.HookAnswers, 1)
+	go func() {
+		if a, err := d.hold(ctx, d.who, wire.HookQuestion{ID: id, Questions: asked}, time.Now().Unix()); err == nil {
+			got <- a
+		}
+	}()
+	synctest.Wait()
+	return got
+}
+
+// clockIs checks what is left of the clock, or that none runs with 0.
+func (d *pilotTrial) clockIs(what string, want time.Duration) {
+	d.t.Helper()
+	synctest.Wait()
+	left := time.Duration(0)
+	if c := d.autopilotOf(d.who).clock; c != nil {
+		left = time.Until(c.ends)
+	}
+	if left != want {
+		d.t.Errorf("%s: the clock has %v left, want %v", what, left, want)
+	}
+}
+
+func (d *pilotTrial) isOn(what string, want bool) {
+	d.t.Helper()
+	if got := d.autopilotOf(d.who).on; got != want {
+		d.t.Errorf("%s: on is %t", what, got)
+	}
+}
+
+// silent is that nothing answers for this long.
+func (d *pilotTrial) silent(what string, hook <-chan wire.HookAnswers, wait time.Duration) {
+	d.t.Helper()
+	time.Sleep(wait)
+	synctest.Wait()
+	select {
+	case got := <-hook:
+		d.t.Errorf("%s: the hook got %+v", what, got)
+	default:
+	}
+}
+
+func (d *pilotTrial) answers(what string, hook <-chan wire.HookAnswers, want string) {
+	d.t.Helper()
+	synctest.Wait()
+	select {
+	case got := <-hook:
+		if got.Over || got.Answers["Which colour?"] != want {
+			d.t.Errorf("%s: the hook got %+v, want %q", what, got, want)
+		}
+	default:
+		d.t.Errorf("%s: the hook still waits", what)
+	}
+}
+
+// never is that Autopilot leaves the question to the user.
+func (d *pilotTrial) never(what string, hook <-chan wire.HookAnswers) {
+	d.t.Helper()
+	d.clockIs(what, 0)
+	d.silent(what, hook, time.Minute)
+	d.wants(what, "q", wire.QuestionOpen)
+}
+
+func inPilotTrial(t *testing.T, name string, run func(t *testing.T, d *pilotTrial)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) { run(t, newPilotTrial(t)) })
+	})
+}
+
+func TestAutopilotAnswers(t *testing.T) {
+	inPilotTrial(t, "after the full time", func(t *testing.T, d *pilotTrial) {
+		var told atomic.Int64
+		go d.watch(t.Context(), func() { told.Add(1) })
+		synctest.Wait()
+		hook := d.asksRed("q")
+		d.clockIs("asked", 10*time.Second)
+		if got := d.autopilotOf(d.who).clock.short; !slices.Equal(got, []string{"Red"}) {
+			t.Errorf("the panels show %q", got)
+		}
+		started := told.Load()
+		d.silent("before the end", hook, 10*time.Second-time.Millisecond)
+		if now := told.Load(); now != started {
+			t.Errorf("the panels were woken %d times while the clock ran", now-started)
+		}
+		time.Sleep(time.Millisecond)
+		d.answers("at the end", hook, redByIt)
+		d.clockIs("answered", 0)
+		if got := d.autopilotOf(d.who).given; got != nil {
+			t.Errorf("given before the hook confirmed: %+v", got)
+		}
+		d.confirm("q")
+		d.wants("confirmed", "q", wire.QuestionAnswered)
+		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0] != (givenAnswer{time.Now(), "Which colour?", "Red"}) {
+			t.Errorf("given %+v", got)
+		}
+		d.isOn("afterwards", true)
+		wantError(t, "a late answer", <-d.picks("q", 1), "answered already")
+
+		d.toolRan(d.who, askTool)
+		d.records(resultOf("q"))
+		hook = d.asksRed("next")
+		time.Sleep(10 * time.Second)
+		d.answers("the next one", hook, redByIt)
+		d.confirm("next")
+		synctest.Wait()
+		if got := d.autopilotOf(d.who).given; len(got) != 2 {
+			t.Errorf("given %+v", got)
+		}
+	})
+	inPilotTrial(t, "without a recommendation", func(t *testing.T, d *pilotTrial) {
+		hook := d.hooks(t.Context(), "q", plainColour)
+		time.Sleep(10 * time.Second)
+		d.answers("at the end", hook, decideYourself)
+		d.confirm("q")
+		synctest.Wait()
+		if got := d.autopilotOf(d.who).given; len(got) != 1 || got[0].answer != "decides itself" {
+			t.Errorf("given %+v", got)
+		}
+	})
+}
+
+func TestRecommended(t *testing.T) {
+	options := func(labels ...string) (all []wire.QuestionOption) {
+		for _, label := range labels {
+			all = append(all, wire.QuestionOption{Label: label})
+		}
+		return all
+	}
+	one := wire.Question{Text: "One?", Options: options("Fig", "Plum (Recommended)", "Kiwi (Recommended)")}
+	many := wire.Question{Text: "Many?", MultiSelect: true, Options: options("Fig (Recommended) ", "Plum", "Kiwi (Recommended)")}
+	none := wire.Question{Text: "None?", Options: options("Fig", "(Recommended) Plum", "Recommended")}
+	for what, c := range map[string]struct {
+		asked []wire.Question
+		want  map[string]string
+		short []string
+	}{
+		"the first, or all of a multiple choice": {
+			[]wire.Question{one, many},
+			map[string]string{"One?": "Plum (Recommended)", "Many?": "Fig (Recommended) , Kiwi (Recommended)"},
+			[]string{"Plum", "Fig, Kiwi"},
+		},
+		"one has none": {
+			[]wire.Question{one, none},
+			map[string]string{"One?": decideYourself, "None?": decideYourself},
+			[]string{decidesItself, decidesItself},
+		},
+		"no options": {[]wire.Question{{Text: "Any?"}}, map[string]string{"Any?": decideYourself}, []string{decidesItself}},
+	} {
+		if got, short := recommended(c.asked); !maps.Equal(got, c.want) || !slices.Equal(short, c.short) {
+			t.Errorf("%s: %q, in short %q", what, got, short)
+		}
+	}
+}
+
+func TestAutopilotSwitches(t *testing.T) {
+	inPilotTrial(t, "off without a setting", func(_ *testing.T, d *pilotTrial) {
+		d.writes("")
+		d.never("off", d.asksRed("q"))
+		d.isOn("off", false)
+	})
+	inPilotTrial(t, "the agent's own switch on", func(t *testing.T, d *pilotTrial) {
+		d.writes("")
+		hook := d.asksRed("q")
+		time.Sleep(3300 * time.Millisecond)
+		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		d.clockIs("switched on", 10*time.Second)
+		d.isOn("switched on", true)
+		time.Sleep(10 * time.Second)
+		d.answers("at the end", hook, redByIt)
+	})
+	inPilotTrial(t, "the agent's own switch off", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(9900 * time.Millisecond)
+		uiMust(t, d.switchAutopilot(d.who, new(false)))
+		d.isOn("switched off", false)
+		d.never("switched off", hook)
+		uiMust(t, d.switchAutopilot(d.who, nil))
+		d.isOn("cleared", true)
+		d.clockIs("cleared", 10*time.Second)
+	})
+	inPilotTrial(t, "of another process", func(t *testing.T, d *pilotTrial) {
+		uiMust(t, d.switchAutopilot(claude(2), new(false)))
+		d.asksRed("q")
+		d.clockIs("asked", 10*time.Second)
+		if codex := (process{Agent: agent.Identity{Kind: agent.Codex}}); d.autopilotOf(codex).on {
+			t.Error("on for a Codex")
+		}
+	})
+	inPilotTrial(t, "the settings while a question is held", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(9900 * time.Millisecond)
+		d.writes("") // nobody tells the daemon
+		d.silent("off", hook, time.Minute)
+		d.clockIs("off", 0)
+		d.writes(pilotAll + "autopilot.seconds = 30\n")
+		time.Sleep(time.Second)
+		d.silent("on again", hook, 29*time.Second)
+		d.writes(pilotAll + "autopilot.seconds = 5\n")
+		d.silent("a shorter wait", hook, 5*time.Second)
+		time.Sleep(time.Second)
+		d.answers("at the end", hook, redByIt)
+	})
+	inPilotTrial(t, "a broken file", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		time.Sleep(9900 * time.Millisecond)
+		d.writes(pilotAll + "autopilot.seconds = 1\n")
+		d.silent("broken", hook, time.Second)
+		d.never("broken", hook)
+		d.isOn("broken", false)
+	})
+	var none *questions
+	if got := none.autopilotOf(claude(1)); got.on || got.clock != nil || newQuestions(nil, nil).autopilotOf(claude(1)).on {
+		t.Errorf("without questions: %+v", got)
+	}
+}
+
+func TestUserTakesOver(t *testing.T) {
+	last := 10*time.Second - time.Millisecond
+	inPilotTrial(t, "with the float", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		d.opened("other")
+		d.clockIs("another question's float", time.Millisecond)
+		d.opened("q")
+		d.isOn("opened", false)
+		d.never("opened", hook)
+		if on, switched := uiLoad(t, d.auto.ui.path).autopilot("rex:1", d.who); on || !switched {
+			t.Error("a new daemon doesn't know that it's off")
+		}
+		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		d.never("switched on again", hook)
+		d.opened("q")
+		d.isOn("opened again", true)
+	})
+	inPilotTrial(t, "with the focus", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		d.focus(true)
+		d.focus(false) // a short visit
+		d.isOn("visited", false)
+		d.never("visited", hook)
+	})
+	inPilotTrial(t, "the focus that nobody told yet", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		d.mu.Lock()
+		d.pane.Focused = true
+		d.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		d.never("at the end", hook)
+		d.isOn("at the end", false)
+	})
+	inPilotTrial(t, "not with the focus from before", func(_ *testing.T, d *pilotTrial) {
+		d.focus(true)
+		hook := d.asksRed("q")
+		time.Sleep(5 * time.Second)
+		d.changes(func() { d.pane.State = "blocked" })
+		d.clockIs("still there", 5*time.Second)
+		d.focus(false)
+		d.clockIs("left", 5*time.Second)
+		d.focus(true)
+		d.isOn("back", false)
+		d.never("back", hook)
+	})
+	inPilotTrial(t, "while it's off", func(t *testing.T, d *pilotTrial) {
+		d.writes("")
+		hook := d.asksRed("q")
+		d.focus(true)
+		if _, switched := d.auto.ui.autopilot("rex:1", d.who); switched {
+			t.Error("it was off, but was switched off")
+		}
+		d.writes(pilotAll)
+		d.never("on later", hook)
+	})
+	inPilotTrial(t, "with an answer of its own", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		sent := d.picks("q", 1)
+		d.answers("the user's", hook, "Blue")
+		wantError(t, "without the hook", <-sent, "in time")
+		d.never("a failed answer of the user", d.hooks(t.Context(), "q", recommendsRed))
+	})
+	inPilotTrial(t, "while the answer is on its way", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		d.questions.mu.Lock()
+		one := d.held[d.who]
+		uiMust(t, d.send(one, map[string]string{"Which colour?": redByIt}, true))
+		d.takeOver(d.who, one) // before the hook could take it
+		d.questions.mu.Unlock()
+		d.never("taken over", hook)
+		sent := d.picks("q", 1)
+		d.answers("the user's", hook, "Blue")
+		d.confirm("q")
+		uiMust(t, <-sent)
+	})
+}
+
+func TestAutopilotClockStartsAgain(t *testing.T) {
+	sleeps := func(d *pilotTrial, by time.Duration) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.asleep += by
+	}
+	inPilotTrial(t, "after a sleep", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(4500 * time.Millisecond)
+		sleeps(d, 9*time.Second)
+		time.Sleep(time.Second)
+		d.clockIs("a short one", 4500*time.Millisecond)
+		time.Sleep(4400 * time.Millisecond)
+		sleeps(d, 11*time.Second)
+		time.Sleep(100 * time.Millisecond) // the end
+		d.clockIs("a long one", 10*time.Second)
+		time.Sleep(500 * time.Millisecond)
+		sleeps(d, -time.Hour)
+		time.Sleep(500 * time.Millisecond)
+		d.clockIs("the Mac's clock went back", 10*time.Second)
+		d.silent("before the end", hook, 9*time.Second)
+		time.Sleep(time.Second)
+		d.answers("at the end", hook, redByIt)
+	})
+	inPilotTrial(t, "after a restart of the daemon", func(t *testing.T, d *pilotTrial) {
+		ctx, cancel := context.WithCancel(t.Context())
+		d.records(callOf("q", recommendsRed))
+		d.hooks(ctx, "q", recommendsRed)
+		time.Sleep(9 * time.Second)
+		cancel()
+		synctest.Wait()
+		d.questions.mu.Lock()
+		clear(d.held)
+		d.questions.mu.Unlock()
+		d.changes(func() { d.noRex, d.gone = true, true })
+		hook := d.hooks(t.Context(), "q", recommendsRed)
+		d.silent("Rex isn't known yet", hook, 20*time.Second)
+		d.clockIs("Rex isn't known yet", 0)
+		d.changes(func() { d.noRex, d.gone, d.pane.Focused = false, false, true })
+		time.Sleep(time.Second)
+		d.silent("the pane had the focus", hook, 9*time.Second)
+		time.Sleep(time.Second)
+		d.answers("at the end", hook, redByIt)
+	})
+	inPilotTrial(t, "after Rex was away", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(9900 * time.Millisecond)
+		d.changes(func() { d.noRex = true })
+		d.silent("away", hook, time.Minute)
+		d.clockIs("away", 0)
+		d.changes(func() { d.noRex, d.pane.Focused = false, true })
+		d.never("the user came meanwhile", hook)
+	})
+	inPilotTrial(t, "after the hook was away", func(t *testing.T, d *pilotTrial) {
+		ctx, cancel := context.WithCancel(t.Context())
+		d.records(callOf("q", recommendsRed))
+		d.hooks(ctx, "q", recommendsRed)
+		time.Sleep(9900 * time.Millisecond)
+		cancel()
+		time.Sleep(time.Second)
+		d.clockIs("away", 0)
+		d.hooks(t.Context(), "q", recommendsRed)
+		d.clockIs("back", 10*time.Second)
+	})
+}
+
+func TestAutopilotAnswerThatFailed(t *testing.T) {
+	inPilotTrial(t, "not again", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(10 * time.Second)
+		d.answers("at the end", hook, redByIt)
+		time.Sleep(11 * time.Second) // it never confirms
+		hook = d.hooks(t.Context(), "q", recommendsRed)
+		d.never("the hook is back", hook)
+		if got := d.autopilotOf(d.who); got.given != nil || !got.on {
+			t.Errorf("after it failed: %+v", got)
+		}
+		sent := d.picks("q", 1)
+		d.answers("the user's", hook, "Blue")
+		d.confirm("q")
+		uiMust(t, <-sent)
+		if got := d.autopilotOf(d.who).given; got != nil {
+			t.Errorf("the user's answer counts as Autopilot's: %+v", got)
+		}
+	})
+}
+
+func TestQuestionOverBeforeAutopilot(t *testing.T) {
+	const soon = 1100 * time.Millisecond
+	inPilotTrial(t, "an answer in the terminal", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(10*time.Second - time.Millisecond)
+		d.toolRan(d.who, askTool)
+		d.wantOver("in the last moment", "q", hook)
+		time.Sleep(soon)
+		d.wantNothingGiven("in the last moment")
+	})
+	inPilotTrial(t, "Esc", func(_ *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(10*time.Second - time.Millisecond) // after the last look at the transcript
+		d.records(resultOf("q"), interrupts)
+		time.Sleep(time.Millisecond)
+		d.wantOver("in the last moment", "q", hook)
+		d.wantNothingGiven("in the last moment")
+	})
+	inPilotTrial(t, "nobody can tell", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(5 * time.Second)
+		uiMust(t, os.Rename(d.path, d.path+".away"))
+		d.silent("without its transcript", hook, time.Minute)
+		uiMust(t, os.Rename(d.path+".away", d.path))
+		time.Sleep(soon)
+		d.answers("with it again", hook, redByIt)
+	})
+}
+
+func (d *pilotTrial) wantNothingGiven(what string) {
+	d.t.Helper()
+	synctest.Wait()
+	if got := d.autopilotOf(d.who).given; got != nil {
+		d.t.Errorf("%s: Autopilot gave %+v", what, got)
+	}
+}
+
+// Claude's hook hands in only its AskUserQuestion, so the daemon has nothing to answer here.
+func TestAutopilotOnlyForQuestions(t *testing.T) {
+	for what, call := range map[string]string{
+		"a permission prompt": `"type":"assistant","message":{"content":[{"type":"tool_use","id":"p","name":"Bash","input":{"command":"git push"}}]}`,
+		"a plan":              `"type":"assistant","message":{"content":[{"type":"tool_use","id":"p","name":"ExitPlanMode","input":{"plan":"# Push"}}]}`,
+	} {
+		inPilotTrial(t, what, func(_ *testing.T, d *pilotTrial) {
+			hook := d.asksRed("q")
+			d.toolRan(d.who, askTool)
+			d.wantOver("the question before", "q", hook)
+			d.records(resultOf("q"), call)
+			d.changes(func() { d.pane.State = "blocked" })
+			for range 60 {
+				time.Sleep(time.Second)
+				d.clockIs(what, 0)
+			}
+			d.wantNothingGiven(what)
+		})
+	}
+}
+
+func TestQuestionFloatStopsAutopilot(t *testing.T) {
+	d := newRoutineTrial(t)
+	q, _ := d.serves()
+	folder := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	auto := newAutopilot(&settings{path: filepath.Join(folder, "settings.toml"), log: log, level: &slog.LevelVar{}}, d.h.ui, log)
+	uiMust(t, os.WriteFile(auto.settings.path, []byte(pilotAll), 0o600))
+	one := &question{id: "q", texts: recommendsRed, state: wire.QuestionOpen, clock: &clock{}}
+	q.mu.Lock()
+	q.auto, q.held[claude(1)] = auto, one
+	q.mu.Unlock()
+	ask := func(from talkPane) error {
+		return d.asks(from, wire.MethodQuestionAsk, wire.QuestionAsk{QuestionName: wire.QuestionName{ID: "q"}}, nil)
+	}
+	wantRefused(t, "an agent", ask(d.claude), wire.CodeFailed, "only the user")
+	if q.autopilotOf(claude(1)).clock == nil {
+		t.Error("an agent stopped the clock")
+	}
+	uiMust(t, ask(d.shell))
+	if got := q.autopilotOf(claude(1)); got.on || got.clock != nil {
+		t.Errorf("after the user opened the float: %+v", got)
+	}
+}
+
+func TestDaemonSeesTheUserCome(t *testing.T) {
+	p := isolate(t)
+	uiMust(t, os.MkdirAll(filepath.Dir(p.Settings()), 0o700), os.WriteFile(p.Settings(), []byte(pilotAll+"autopilot.seconds = 600\n"), 0o600))
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "api")
+	other := s.AddSplit(pane)
+	s.SetProcess(pane, program(os.Getpid(), "claude", "/src"))
+	s.Focus(other)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	start(t, p, "1", false)
+	status := func() (found wire.AgentPane) {
+		var got wire.Status
+		uiMust(t, hook(t, p.Socket(), "").Call(testContext(t), wire.MethodStatus, nil, &got))
+		if len(got.Agents) == 1 {
+			found = got.Agents[0]
+		}
+		return found
+	}
+	eventually(t, "the agent", func() bool { a := status(); return a.PID == os.Getpid() && !a.Focused })
+	call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: status().Started, Event: "question"}
+	c := hook(t, p.Socket(), pane)
+	go func() {
+		_ = c.Call(testContext(t), wire.MethodHookQuestion, wire.HookQuestion{HookCall: call, ID: "q", Questions: recommendsRed}, nil)
+	}()
+	eventually(t, "the question", func() bool {
+		var shown wire.QuestionShown
+		err := hook(t, p.Socket(), "").Call(testContext(t), wire.MethodQuestionShow, wire.QuestionName{ID: "q"}, &shown)
+		return err == nil && shown.State == wire.QuestionOpen
+	})
+	s.Focus(pane)
+	eventually(t, "the switch", func() bool {
+		data, _ := os.ReadFile(p.UI())
+		var saved uiData
+		return json.Unmarshal(data, &saved) == nil && len(saved.Switches) == 1 && !saved.Switches[0].On &&
+			strings.Contains(string(data), fmt.Sprintf(`"block_id": %q`, pane))
+	})
+}
