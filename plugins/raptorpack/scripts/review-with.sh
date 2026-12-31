@@ -159,7 +159,7 @@ run_hub() {
 	[ "$AGENT" = grok ] && set -- --readonly
 	# Started without --wait, so that an interrupt can stop it by its ID.
 	HUB_STARTING=1
-	raptorpack hub run --json --cwd "$PWD" --timeout "$TIMEOUT" "$@" "$AGENT" - \
+	raptorpack hub run --json --report=false --cwd "$PWD" --timeout "$TIMEOUT" "$@" "$AGENT" - \
 		<"$PROMPT_FILE" >"$WORK/run" 2>"$WORK/run.err"
 	run_rc=$?
 	HUB_ID=$("$JQ" -r '.id // empty' "$WORK/run" 2>/dev/null)

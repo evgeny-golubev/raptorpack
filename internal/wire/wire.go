@@ -571,6 +571,7 @@ type HubStart struct {
 	Timeout int64  `json:"timeout,omitempty"` // of a oneshot in seconds, or 0 for 10 minutes
 	// Announce false keeps the task of an agent that joins the conversation out of it.
 	Announce *bool `json:"announce,omitempty"`
+	NoReport bool  `json:"no_report,omitempty"` // doesn't ask the agent for its stages and its result
 	// Parent is the pane that the run belongs to, or empty for the one in Hello.Block. The
 	// run opens in its tab, or if Session is set and doesn't have it, in the tab shown there.
 	Parent  string `json:"parent,omitempty"`

@@ -71,6 +71,8 @@ Your own subagents run through your own tools.
   --timeout SECONDS   End a oneshot after this time, instead of 600 seconds
   --readonly          Keep a Grok oneshot from editing files. Other agents ignore it
   --announce false    Keep the task of an interactive agent or a partner out of the tab's conversation
+  --report false      Don't ask the agent to say its stages and its result, as when its answer must be exact.
+                      A partner, and a task that starts with /, are never asked
   --parent PANE       The pane that the run belongs to, instead of yours
   --session ID        The session of Rex to run in, instead of the pane's
   --json              Print every field. With --wait, the run's ID comes first, on standard error
@@ -201,12 +203,9 @@ func hubRun(t *talk, args []string) int {
 	t.flags.StringVar(&p.Parent, "parent", "", "")
 	t.flags.StringVar(&p.Session, "session", "", "")
 	t.flags.BoolVar(&p.ReadOnly, "readonly", false, "")
-	t.flags.Func("announce", "", func(s string) (err error) { // with a value, or "--announce false" would make that the task
-		if *p.Announce, err = strconv.ParseBool(s); err != nil {
-			err = fmt.Errorf("%q isn't true or false", s)
-		}
-		return err
-	})
+	report := true
+	t.trueOrFalse("announce", p.Announce)
+	t.trueOrFalse("report", &report)
 	rest, code, done := t.parse(args)
 	oneshot := p.Mode == "" || p.Mode == string(hub.Oneshot)
 	switch {
@@ -217,7 +216,7 @@ func hubRun(t *talk, args []string) int {
 	case !oneshot && seconds > 0:
 		return t.wrong("--wait is only for a oneshot, since the others stay open")
 	}
-	p.Agent = rest[0]
+	p.Agent, p.NoReport = rest[0], !report
 	var err error
 	if oneshot || len(rest) > 1 {
 		if p.Task, err = t.text(rest, 1); err != nil {
@@ -253,6 +252,16 @@ func hubRun(t *talk, args []string) int {
 		return hubCode(run.HubRun)
 	}
 	return t.hubWait(run.ID, 0, seconds, began, false)
+}
+
+// trueOrFalse is an option with a value, or "--announce false" would make that the task.
+func (t *talk) trueOrFalse(name string, to *bool) {
+	t.flags.Func(name, "", func(s string) (err error) {
+		if *to, err = strconv.ParseBool(s); err != nil {
+			err = fmt.Errorf("%q isn't true or false", s)
+		}
+		return err
+	})
 }
 
 // hubNext says what to do after the start of a run.

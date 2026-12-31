@@ -157,8 +157,8 @@ func TestRoutineOneshot(t *testing.T) {
 		run.Block != saved.Block || run.Block == "" || run.Request != 0 || r.LastWindow != d.tab {
 		t.Errorf("the run is %+v with %+v, %v", run, saved, err)
 	}
-	if command := string(d.rex.Calls("session.new_layer")[0].Payload); !strings.Contains(command, "'90'") {
-		t.Errorf("without its limit: %s", command)
+	if command := string(d.rex.Calls("session.new_layer")[0].Payload); !strings.Contains(command, "'90'") || !strings.Contains(command, "RESULT good") {
+		t.Errorf("without its limit or the lines about a report: %s", command)
 	}
 	if focus := d.h.model.tab(d.claude.block); !focus.active || focus.focused != d.claude.block {
 		t.Errorf("the focus went away: %+v", focus)
@@ -509,6 +509,9 @@ func TestRoutineWithANewAgent(t *testing.T) {
 			if command := string(d.rex.Calls("session.new_layer")[0].Payload); strings.Contains(command, "nightly") {
 				t.Errorf("the agent's own first prompt has the routine's name: %s", command)
 			}
+			if command := string(d.rex.Calls("session.new_layer")[0].Payload); !strings.Contains(command, "RESULT good") {
+				t.Errorf("not asked for a report: %s", command)
+			}
 			if got := d.talked(); got != "raptorpack ask: nightly: fix it [codex-2 delivered]" {
 				t.Errorf("the conversation is %q", got)
 			}
@@ -579,6 +582,9 @@ func TestRoutineWithAnExistingAgent(t *testing.T) {
 		}
 		if said := d.talked(); !strings.HasPrefix(said, "raptorpack ask: nightly: fix it ["+name+" pending]") {
 			t.Errorf("%s: the conversation is %q", what, said)
+		}
+		if text := d.reads(d.codex, wire.TalkRead{Request: run.Request}); (block == d.codex.block) != strings.HasSuffix(text, hub.ReportLines+"\n") {
+			t.Errorf("%s: codex-1 reads\n%s", what, text)
 		}
 		d.answers(d.shell, run.Request, name)
 		d.ends(what, append([]string{"done: " + name}, before(got.Runs)...)...)

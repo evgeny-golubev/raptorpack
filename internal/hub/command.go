@@ -30,6 +30,7 @@ type Command struct {
 	// ReadOnly keeps a Grok oneshot from editing. The other agents' oneshots
 	// follow their own settings.
 	ReadOnly bool
+	Report   bool // its agent gets ReportLines after the task
 }
 
 // noDaemon is for a Codex that stays open: without it its hooks run outside the pane, and
@@ -150,6 +151,19 @@ func splitArgs(args string) ([]string, error) {
 		return nil, errors.New(`args takes no "--"`)
 	}
 	return fields, nil
+}
+
+// ReportLines ask for what internal/transcript/report.go reads.
+const ReportLines = "Report your progress in your messages. Write each report as one plain line of its own, without a list mark, bold or code:\n" +
+	"STAGE planning: <one short sentence>, at each new stage: analyzing, planning, implementing, reviewing or waiting\n" +
+	"RESULT good: <one short sentence>, as the very last line of your final message, and of your answer if this task is a request\n" +
+	"Be honest: RESULT bad when the task isn't done or something failed, RESULT neutral when there is nothing to judge."
+
+// TakesReport is false for an agent's own command, which would take ReportLines as its
+// arguments.
+func TakesReport(task string) bool {
+	task = strings.TrimSpace(task)
+	return task != "" && !strings.HasPrefix(task, "/")
 }
 
 // FirstPrompt is the task, which may be empty, and how an agent with this name

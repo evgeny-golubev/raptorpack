@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -66,6 +67,29 @@ func TestRequest(t *testing.T) {
 		equal(t, c.name, got, c.want+"\n"+rest)
 		_, whole := open(t, WholeRequest(c.asked, question, binary))
 		equal(t, c.name+", whole", whole, got)
+	}
+}
+
+func TestRequestAsksForAReport(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		author threads.Author
+		text   string
+		want   bool
+	}{
+		{"a routine", threads.Raptorpack, "nightly: fix it", true},
+		{"a routine's long prompt", threads.Raptorpack, "nightly: " + strings.Repeat("a", 9000), true},
+		{"a routine's slash command", threads.Raptorpack, "nightly: /review", false},
+		{"an agent", threads.Agent, "nightly: fix it", false},
+		{"the user", threads.User, "nightly: fix it", false},
+	} {
+		for _, framed := range []string{Request(from(c.author, ""), c.text, binary), WholeRequest(from(c.author, ""), c.text, binary)} {
+			rest, asked := strings.CutSuffix(framed, hub.ReportLines+"\n")
+			if asked != c.want || strings.Contains(rest, "RESULT") {
+				t.Errorf("%s: it ends with %q", c.name, framed[max(0, len(framed)-600):])
+			}
+			open(t, rest)
+		}
 	}
 }
 
@@ -156,6 +180,11 @@ func TestSizes(t *testing.T) {
 	for _, path := range []string{longest, "/a b'" + strings.Repeat("a", 90), "/" + strings.Repeat("a", 500)} {
 		if got := Request(asked, strings.Repeat("a", 200_000), path); len(got) > 9000 {
 			t.Errorf("a request has %d bytes", len(got))
+		}
+		routine := from(threads.Raptorpack, "")
+		routine.ID = math.MaxInt64
+		if got := Request(routine, "nightly: "+strings.Repeat("a", 200_000), path); len(got) > 9000 {
+			t.Errorf("a routine's request has %d bytes", len(got))
 		}
 		got := Doorbell(asked, path)
 		if utf8.RuneCountInString(got) > 300 || !strings.Contains(got, "`"+command(path)+" read --request 9223372036854775807`") {

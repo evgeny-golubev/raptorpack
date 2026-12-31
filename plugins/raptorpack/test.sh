@@ -126,8 +126,8 @@ echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
 run_case auto
 check "auto with Hub up uses Hub and prints its review" \
 	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy && grep -q "git diff main...HEAD" "$T/state/task"'
-check "hub run gets the working dir and the timeout, and doesn't wait" \
-	'log_has "^hub run --json --cwd $T/state --timeout 30 agy -$" raptorpack'
+check "hub run gets the working dir and the timeout, asks for no report, and doesn't wait" \
+	'log_has "^hub run --json --report=false --cwd $T/state --timeout 30 agy -$" raptorpack'
 check "hub read waits 10 s longer than the run's timeout" \
 	'log_has "^hub read agy-1 --wait 40 --json$" raptorpack && ! log_has "hub stop" raptorpack'
 check "review-with.sh never calls rex" '! log_has . rex'

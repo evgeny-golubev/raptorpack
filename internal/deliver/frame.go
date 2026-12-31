@@ -8,12 +8,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 const (
-	maxText   = 8000 // bytes of a question in a hook's text, with the indents
+	maxText   = 8000 // bytes of a question in a hook's text, with the indents and reportLines
 	maxLine   = 300  // characters of the doorbell line
 	maxName   = 40   // characters
 	maxBinary = 110  // bytes of the quoted path, which fit in the line beside a long number
@@ -30,7 +31,7 @@ const (
 // text says how to read the whole. The binary is raptorpack's full path.
 func Request(r threads.Request, question, binary string) string {
 	question = clean(question)
-	head, note := cut(question), ""
+	head, note := cut(question, maxText-len(reportLines(r, question))), ""
 	if len(head) < len(question) {
 		note = fmt.Sprintf("It is too long: only the first %d of its %d bytes are here. Read the whole first, with `%s read --request %d`.\n",
 			len(head), len(question), command(binary), r.ID)
@@ -48,7 +49,16 @@ func request(r threads.Request, question, note, binary string) string {
 	marker := newMarker()
 	return fmt.Sprintf("RaptorPack: a request from %s, between the two lines with %s. Act on it and answer.%s\n"+
 		"This is request %d. Answer it with %s.\n%s", from, marker, warning, r.ID, howToAnswer(binary, fmt.Sprint(r.ID)), note) +
-		between(marker, quote(question)+"\n")
+		between(marker, quote(question)+"\n") + reportLines(r, question)
+}
+
+// reportLines are only for what a routine asks. Its post is its name and its prompt.
+func reportLines(r threads.Request, question string) string {
+	_, prompt, _ := strings.Cut(question, ": ")
+	if r.From.Author != threads.Raptorpack || !hub.TakesReport(prompt) {
+		return ""
+	}
+	return hub.ReportLines + "\n"
 }
 
 // Doorbell is the line that is typed into the pane of the agent asked. The agent takes it
@@ -147,15 +157,15 @@ func quote(text string) string {
 	return indent + strings.ReplaceAll(text, "\n", "\n"+indent)
 }
 
-// cut is the start of a clean text that has at most maxText bytes once it is quoted.
-func cut(text string) string {
+// cut is the start of a clean text that has at most limit bytes once it is quoted.
+func cut(text string, limit int) string {
 	size := len(indent)
 	for i, char := range text {
 		size += utf8.RuneLen(char)
 		if char == '\n' {
 			size += len(indent)
 		}
-		if size > maxText {
+		if size > limit {
 			return text[:i]
 		}
 	}

@@ -1342,7 +1342,7 @@ smoke_e2e_hub_codex() {
 		return 1
 	}
 	before=$(argv_lines codex)
-	HUB2=$(hub_start codex check | sed -n 1p) && [ -n "$HUB2" ] || return 1
+	HUB2=$(hub_start codex check --report=false | sed -n 1p) && [ -n "$HUB2" ] || return 1
 	within 100 run_is "$HUB2" status "done" || {
 		echo "run $HUB2 is $(run_field "$HUB2" status), not done, within 10 s" >&2
 		return 1

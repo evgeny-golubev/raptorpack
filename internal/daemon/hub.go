@@ -509,6 +509,7 @@ func hubCommand(p wire.HubStart) (hub.Command, error) {
 		Agent: agent.ParseKind(p.Agent), Mode: cmp.Or(hub.Mode(p.Mode), hub.Oneshot),
 		Task: p.Task, Model: p.Model, Args: p.Args, ReadOnly: p.ReadOnly,
 	}
+	command.Report = !p.NoReport && command.Mode != hub.Partner && hub.TakesReport(p.Task)
 	_, _, err := command.Argv()
 	switch {
 	case err != nil:
@@ -582,6 +583,9 @@ func (h *hubs) startIn(id string, tab runTab, who talker, command hub.Command, p
 		Model: p.Model, Args: p.Args, Folder: p.Folder, Instance: tab.server.InstanceID, RexSeen: now, Started: now,
 		Session: tab.session, Window: tab.RexID,
 	}
+	if command.Report {
+		command.Task += "\n\n" + hub.ReportLines
+	}
 	var member threads.Member
 	if mode != hub.Oneshot {
 		role := threads.Hub
@@ -591,7 +595,7 @@ func (h *hubs) startIn(id string, tab runTab, who talker, command hub.Command, p
 		if member, err = h.talk.threads.AddHub(h.ctx, tab.ID, string(kind), role, p.Folder); err != nil {
 			return 0, "", err
 		}
-		run.Member, command.Task = member.ID, hub.FirstPrompt(p.Task, member.Name, h.talk.binary)
+		run.Member, command.Task = member.ID, hub.FirstPrompt(command.Task, member.Name, h.talk.binary)
 	}
 	e := hub.Exec{Dir: h.dir, ID: run.ID, Mode: mode, Folder: p.Folder, Label: hub.Label(kind, p.Task)}
 	if mode == hub.Oneshot {

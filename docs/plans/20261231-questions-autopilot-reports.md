@@ -426,11 +426,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 16, Task 17
 
-- [ ] at most four lines after the task of a oneshot, an interactive run and a routine, also one that asks an existing agent; not for a partner, a run without a task, a task that starts with `/`, or `--report=false`
-- [ ] the saved and shown task stays the user's own text
-- [ ] `hub run --report=false`, used by `review-with.sh`
-- [ ] write tests for each mode and agent and the exceptions
-- [ ] run tests and `sh plugins/raptorpack/test.sh` - must pass
+- [x] at most four lines after the task of a oneshot, an interactive run and a routine, also one that asks an existing agent; not for a partner, a run without a task, a task that starts with `/`, or `--report=false`
+- [x] the saved and shown task stays the user's own text
+- [x] `hub run --report=false`, used by `review-with.sh`
+- [x] write tests for each mode and agent and the exceptions
+- [x] run tests and `sh plugins/raptorpack/test.sh` - must pass
 
 ### Task 19: Save the results
 

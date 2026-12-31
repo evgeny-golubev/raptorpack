@@ -319,20 +319,22 @@ func TestHubStart(t *testing.T) {
 		limit string
 		label string
 		name  string
-		agent string // its command line, with HOWTO for how to talk
+		agent string // its command line, with REPORT for the lines about that and HOWTO for how to talk
 	}{
 		{wire.HubStart{Agent: "Codex", Task: "it's $HOME", Model: "m", Args: "--x y", Timeout: 5, Folder: "/usr"}, "oneshot", "5",
-			"Hub: codex · it's $HOME", "", `'codex' 'exec' '-m' 'm' '--x' 'y' '--' 'it'\''s $HOME'`},
+			"Hub: codex · it's $HOME", "", `'codex' 'exec' '-m' 'm' '--x' 'y' '--' 'it'\''s $HOME
+
+REPORT'`},
 		{wire.HubStart{Agent: "claude", Task: "fix\nit", Mode: "interactive", Timeout: 5}, "interactive", "0",
-			"Hub: claude · fix it", "claude-2", "'claude' 'fix\nit\n\nHOWTO'"},
+			"Hub: claude · fix it", "claude-2", "'claude' 'fix\nit\n\nREPORT\n\nHOWTO'"},
 		{wire.HubStart{Agent: "codex", Mode: "partner"}, "partner", "0", "Hub: codex", "codex-2", "'codex' '--no-daemon' '--' 'HOWTO'"},
 		{wire.HubStart{Agent: "claude", Task: "fix it"}, "oneshot", "600", "Hub: claude · fix it", "",
-			"'claude' '--output-format' 'stream-json' '--verbose' '-p' 'fix it'"},
+			"'claude' '--output-format' 'stream-json' '--verbose' '-p' 'fix it\n\nREPORT'"},
 		{wire.HubStart{Agent: "Cursor", Task: "look", ReadOnly: true}, "", "", "", "", ""},
 	} {
 		if c.mode == "" {
 			c.p.Agent, c.mode, c.limit, c.label = "grok", "oneshot", "600", "Hub: grok · look"
-			c.agent = "'grok' '--sandbox' 'read-only' '-p' ' look'"
+			c.agent = "'grok' '--sandbox' 'read-only' '-p' 'look\n\nREPORT'"
 		}
 		t.Run(c.p.Agent+" "+c.mode, func(t *testing.T) {
 			d := newHubTrial(t)
@@ -352,7 +354,7 @@ func TestHubStart(t *testing.T) {
 			howTo = strings.ReplaceAll(howTo, "'", `'\''`)
 			line := fmt.Sprintf("exec '/usr/bin/env' 'RAPTORPACK_HOME=%s' 'HOME=%s' '/bin/raptorpack' 'hub-exec' '%s' '%s' '%s' '%s' '%s' '%s' %s'--' %s",
 				os.Getenv("RAPTORPACK_HOME"), os.Getenv("HOME"), d.p.Hub(), run.ID, c.mode, folder, c.limit, strings.ReplaceAll(c.label, "'", `'\''`), stream,
-				strings.ReplaceAll(c.agent, "HOWTO", howTo))
+				strings.NewReplacer("HOWTO", howTo, "REPORT", strings.ReplaceAll(hub.ReportLines, "'", `'\''`)).Replace(c.agent))
 			if got, want := openPayload(t, d.rex, "session.new_layer"), (map[string]any{
 				"session_id": run.SessionID, "window_id": d.tab, "focus": false, "bounds": []any{0.1, 0.08, 0.8, 0.78},
 				"layout": map[string]any{"block": map[string]any{
@@ -385,6 +387,41 @@ func TestHubStart(t *testing.T) {
 				t.Errorf("opened by %d, want %d, %v", saved.Opener, own.ID, err)
 			}
 		})
+	}
+}
+
+func TestHubAsksForAReport(t *testing.T) {
+	d := newHubTrial(t)
+	for _, kind := range []string{"claude", "codex", "agy", "pi", "opencode", "grok"} {
+		for _, c := range []struct {
+			p    wire.HubStart
+			want bool
+		}{
+			{wire.HubStart{Task: "fix it"}, true},
+			{wire.HubStart{Task: "fix it", Mode: "interactive"}, true},
+			{wire.HubStart{Task: "fix it", Mode: "interactive", Announce: new(false)}, true},
+			{wire.HubStart{Task: "fix it", NoReport: true}, false},
+			{wire.HubStart{Task: "fix it", Mode: "interactive", NoReport: true}, false},
+			{wire.HubStart{Task: "/review"}, false},
+			{wire.HubStart{Task: "/review", Mode: "interactive"}, false},
+			{wire.HubStart{Mode: "interactive"}, false},
+			{wire.HubStart{Task: "fix it", Mode: "partner"}, false},
+		} {
+			c.p.Agent = kind
+			run := d.starts(c.p)
+			opened := d.opens(run.ID)
+			lines := "\n\n" + strings.ReplaceAll(hub.ReportLines, "'", `'\''`)
+			if len(opened) != 1 || strings.Contains(opened[0], c.p.Task+lines) != c.want || strings.Contains(opened[0], "RESULT") != c.want {
+				t.Errorf("%+v was opened with %q", c.p, opened)
+			}
+			if label := strings.TrimSuffix("Hub: "+kind+" · "+c.p.Task, " · "); run.Task != c.p.Task || d.gets(run.ID).Task != c.p.Task || !strings.Contains(opened[0], "'"+label+"'") {
+				t.Errorf("%+v is shown as %+v", c.p, run)
+			}
+			uiMust(t, d.asks(d.claude, wire.MethodHubStop, wire.HubStop{ID: run.ID}, nil))
+		}
+	}
+	if posts := d.reads(d.shell, wire.TalkRead{}); !strings.Contains(posts, "fix it") || strings.Contains(posts, "RESULT") {
+		t.Errorf("the conversation has\n%s", posts)
 	}
 }
 

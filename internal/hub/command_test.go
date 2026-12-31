@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 func TestCommandArgv(t *testing.T) {
@@ -170,6 +171,37 @@ func TestFirstPrompt(t *testing.T) {
 	}
 	if got := FirstPrompt("", "pi-1", "/Users/o'neil/my apps/raptorpack"); !strings.Contains(got, `'/Users/o'\''neil/my apps/raptorpack' who`) {
 		t.Errorf("a path that needs quotes: %q", got)
+	}
+}
+
+// An agent that copies the forms must write what is read.
+func TestReportLines(t *testing.T) {
+	lines := strings.Split(ReportLines, "\n")
+	if len(lines) != 4 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	if got := transcript.ResultOf(lines[2]); got.Kind != "good" {
+		t.Errorf("the result's form is read as %+v", got)
+	}
+	for _, kind := range []string{"analyzing", "planning", "implementing", "reviewing", "waiting"} {
+		if !strings.HasPrefix(lines[1], "STAGE planning: ") || !strings.Contains(lines[1], kind) {
+			t.Errorf("no %s in %q", kind, lines[1])
+		}
+	}
+	for _, kind := range []string{"bad", "neutral"} {
+		if form := "RESULT " + kind; !strings.Contains(lines[3], form) || transcript.ResultOf(form+": x").Kind != kind {
+			t.Errorf("no %s in %q", form, lines[3])
+		}
+	}
+}
+
+func TestTakesReport(t *testing.T) {
+	for task, want := range map[string]bool{
+		"fix it": true, "look at /src": true, "-x": true, "": false, " \n": false, "/review": false, " /review it": false,
+	} {
+		if got := TakesReport(task); got != want {
+			t.Errorf("%q: %v", task, got)
+		}
 	}
 }
 
