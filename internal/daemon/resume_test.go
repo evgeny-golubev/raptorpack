@@ -219,7 +219,7 @@ func TestResumeLeavesOutOurPanes(t *testing.T) {
 	hub := d.rex.AddSplit(a)
 	d.rex.LabelPane(hub, "Hub: Codex")
 	d.runs(hub, program(8, "codex", "/src"))
-	for _, flavor := range []string{sidecarFlavor, pondFlavor, dashboardFlavor} {
+	for _, flavor := range []string{sidecarFlavor, pondFlavor, dashboardFlavor, routineFormFlavor, questionFormFlavor} {
 		block := d.rex.AddSplit(a)
 		d.rex.FlavorPane(block, flavor)
 		d.runs(block, program(9, "zsh", "/src"))

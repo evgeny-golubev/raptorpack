@@ -193,10 +193,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 4, Task 5
 
-- [ ] `raptorpack question ask ID --block PANE` opens the block `dev.raptorpack.question` in a float in PANE's tab, or goes to the one that is open for that question. Reuse `openForm`, with the flavor as a field
-- [ ] uninstall closes these floats too, and resume doesn't record them
-- [ ] write tests for: opening, opening twice, a question that is over, an agent that calls it, uninstall, resume
-- [ ] run tests - must pass
+- [x] `raptorpack question ask ID --block PANE` opens the block `dev.raptorpack.question` in a float in PANE's tab, or goes to the one that is open for that question. Reuse `openForm`, with the flavor as a field
+- [x] uninstall closes these floats too, and resume doesn't record them
+- [x] write tests for: opening, opening twice, a question that is over, an agent that calls it, uninstall, resume
+- [x] run tests - must pass
 
 ### Task 7: The question float's block
 

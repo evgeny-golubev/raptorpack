@@ -127,6 +127,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts.files = from.adapters
 	asked := newQuestions(from.adapters, m.status)
 	asked.handle(s, conversation, scheduled.asAgent)
+	asked.handleAsk(s, hubs, scheduled.asAgent)
 	texts.toolRan = asked.toolRan
 	texts.handle(s, m.status, conversation.delivered)
 	removePatches(p.State, log)

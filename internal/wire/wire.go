@@ -195,13 +195,16 @@ const (
 	MethodRoutineForm = "routine_form"
 )
 
-// Claude's question that its hook holds, by its ID. MethodQuestionAnswer is refused for an
-// agent, as for the routines.
+// Claude's question that its hook holds, by its ID. MethodQuestionAnswer and MethodQuestionAsk
+// are refused for an agent, as for the routines.
 const (
 	MethodQuestionShow = "question_show" // takes a QuestionName and gives a QuestionShown
 	// MethodQuestionAnswer takes a QuestionAnswer and gives an empty reply once Claude has
 	// the answer. That goes on when the client leaves.
 	MethodQuestionAnswer = "question_answer"
+	// MethodQuestionAsk takes a QuestionAsk, and opens the plugin's float for the answer, or
+	// goes to the one that is open for this question.
+	MethodQuestionAsk = "question_ask"
 )
 
 // Codes of an Error.
@@ -346,6 +349,12 @@ type QuestionShown struct {
 type QuestionAnswer struct {
 	QuestionName
 	Answers []QuestionPick `json:"answers"` // one for each question, in their order
+}
+
+type QuestionAsk struct {
+	QuestionName
+	// Block is a pane of the tab to ask in, or empty for the one in Hello.Block.
+	Block string `json:"block_id,omitempty"`
 }
 
 // QuestionPick has either Options or a Text.

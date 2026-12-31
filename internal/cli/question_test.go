@@ -16,7 +16,8 @@ func TestQuestion(t *testing.T) {
 	t.Setenv("REX_BLOCK", "block:1")
 	show := []string{"question", "show", "q1"}
 	answer := []string{"question", "answer", "q1", "--answers", `[{"options":[1,3]},{"text":"a \"plum\""}]`}
-	for _, args := range [][]string{show, answer} {
+	ask := []string{"question", "ask", "q1", "--block", "block:2"}
+	for _, args := range [][]string{show, answer, ask} {
 		talkHere("", args...).want(t, "no daemon", 1, "raptorpack question "+args[1]+": the RaptorPack daemon isn't running\n")
 	}
 
@@ -74,6 +75,16 @@ func TestQuestion(t *testing.T) {
 	s.set(func(int, string) (any, *wire.Error, bool) { return nil, nil, true })
 	talkHere("", answer...).want(t, "a lost answer", 1, "raptorpack question answer: "+wire.ErrGone.Error()+". "+unsure)
 	s.want(t, "a lost answer", "question_answer")
+
+	s.set(func(int, string) (any, *wire.Error, bool) { return nil, nil, false })
+	if got := talkHere("", ask...); got != (talkResult{}) {
+		t.Errorf("ask gives %+v", got)
+	}
+	s.wantBlocks(t, "ask", "block:1")
+	s.want(t, "ask", `question_ask {"id":"q1","block_id":"block:2"}`)
+	fails(wire.CodeFailed, "this question is over")
+	talkHere("", ask...).want(t, "ask for one that is over", 1, "raptorpack question ask: this question is over\n")
+	s.want(t, "ask for one that is over", "question_ask")
 }
 
 func TestQuestionArguments(t *testing.T) {
@@ -85,12 +96,13 @@ func TestQuestionArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "raptorpack question: say show or answer\n"},
-		{[]string{"end", "q1"}, "raptorpack question: say show or answer\n"},
+		{nil, "raptorpack question: say show, answer or ask\n"},
+		{[]string{"end", "q1"}, "raptorpack question: say show, answer or ask\n"},
 		{[]string{"show"}, "name one question by its ID"},
 		{[]string{"show", ""}, "name one question by its ID"},
 		{[]string{"show", "q1", "q2"}, "name one question by its ID"},
 		{[]string{"show", "q1", "--answers", "[]"}, "not defined: -answers"},
+		{[]string{"ask", "--block", "block:2"}, "name one question by its ID"},
 		{[]string{"answer", "--answers", "[]"}, "name one question by its ID"},
 		{[]string{"answer", "q1"}, "--answers needs a JSON list"},
 		{[]string{"answer", "q1", "--answers", "Apple"}, "--answers needs a JSON list"},

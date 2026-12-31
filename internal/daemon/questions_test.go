@@ -423,6 +423,7 @@ func (d *routineTrial) serves() (q *questions, stop func()) {
 	s, in := newServer("1", log), newInbox()
 	q = newQuestions(nil, d.model.status)
 	q.handle(s, d.talk, d.r.asAgent)
+	q.handleAsk(s, d.h, d.r.asAgent)
 	in.toolRan = q.toolRan
 	in.handle(s, d.model.status, nil)
 	d.socket = filepath.Join(d.p.State, "question.sock")

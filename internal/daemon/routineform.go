@@ -38,6 +38,7 @@ var (
 
 // routineForm is a float that asks the user. Its block saves what the user says itself.
 type routineForm struct {
+	flavor       string // empty for a float about routines
 	action, name string
 	title        string // in place of name in the label
 	focus        bool
@@ -45,6 +46,9 @@ type routineForm struct {
 }
 
 func (f routineForm) label() string {
+	if f.flavor == questionFormFlavor {
+		return questionFormLabel(f.name)
+	}
 	if f.name == "" {
 		return routineFormLabels[f.action]
 	}
@@ -68,7 +72,7 @@ func (h *hubs) openForm(ctx context.Context, f routineForm) error {
 		return err
 	}
 	for block, p := range h.ui.panes(server.InstanceID) {
-		if p.Flavor == routineFormFlavor && !paneAt(views, block).open() {
+		if isForm(p.Flavor) && !paneAt(views, block).open() {
 			if err := h.ui.removePane(server.InstanceID, block); err != nil {
 				h.log.Warn("ui.json not saved", "pane", block, "err", err)
 			}
@@ -90,13 +94,26 @@ func (h *hubs) openForm(ctx context.Context, f routineForm) error {
 	view := views[slices.IndexFunc(views, func(v rex.View) bool { return v.SessionID == session })]
 	at := view.Windows[slices.IndexFunc(view.Windows, func(w rex.Window) bool { return w.WindowID == tab })]
 	_, err = h.opener.open(h.ctx, openPane{
-		instance: server.InstanceID, session: session, tab: tab, label: f.label(), flavor: routineFormFlavor,
+		instance: server.InstanceID, session: session, tab: tab, label: f.label(), flavor: cmp.Or(f.flavor, routineFormFlavor),
 		focus: f.focus, bounds: routineFormBounds,
 		options: map[string]string{
 			"action": f.action, "name": f.name, "session": view.Label, "session_id": session, "back": at.FocusedBlockID,
 		},
 	})
 	return err
+}
+
+func isForm(flavor string) bool { return flavor == routineFormFlavor || flavor == questionFormFlavor }
+
+// inTabOf places a float in the tab of this pane.
+func inTabOf(block string) func([]rex.View) (session, tab string, err error) {
+	return func(views []rex.View) (string, string, error) {
+		at := paneAt(views, block)
+		if !at.open() {
+			return "", "", errors.New("the pane to ask for isn't in Rex: name one with --block")
+		}
+		return at.session, at.tab.WindowID, nil
+	}
 }
 
 // openForms gives the floats by their pane, with their labels.
@@ -106,7 +123,7 @@ func openForms(views []rex.View) map[string]string {
 		for _, tab := range v.Windows {
 			for _, layer := range tab.Layers {
 				for _, b := range layer.Blocks {
-					if b.Flavor == routineFormFlavor {
+					if isForm(b.Flavor) {
 						found[b.BlockID] = b.Label
 					}
 				}
@@ -137,13 +154,7 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	if routineFormLabels[p.Action] == "" || p.Action == "on" && p.Name == "" {
 		return nil, errBadTalk
 	}
-	form := routineForm{action: p.Action, focus: true, place: func(views []rex.View) (string, string, error) {
-		at := paneAt(views, cmp.Or(p.Block, who.pane))
-		if !at.open() {
-			return "", "", errors.New("the pane to ask for isn't in Rex: name one with --block")
-		}
-		return at.session, at.tab.WindowID, nil
-	}}
+	form := routineForm{action: p.Action, focus: true, place: inTabOf(cmp.Or(p.Block, who.pane))}
 	if strings.HasSuffix(p.Action, "-prompt") {
 		form.name, form.title = p.Name, ui.Clip(ui.Clean(p.Title), 60)
 		return nil, r.hubs.openForm(ctx, form)

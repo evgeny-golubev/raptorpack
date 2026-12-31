@@ -13,6 +13,7 @@ import (
 
 const questionUsage = `Usage: raptorpack question show ID
        raptorpack question answer ID --answers '[{"options":[1,2]},{"text":"..."}]'
+       raptorpack question ask ID [--block BLOCK]
 `
 
 // runQuestion is for the Lua of the question's float, which shows its errors to the user.
@@ -30,12 +31,14 @@ func runQuestion(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return questionShow(t, args[1:])
 	case "answer":
 		return questionAnswer(t, args[1:])
+	case "ask":
+		return questionAsk(t, args[1:])
 	case "help", "--help", "-h":
 		t.flags.Usage()
 		return 0
 	}
 	t.name = "question"
-	return t.wrong("say show or answer")
+	return t.wrong("say show, answer or ask")
 }
 
 func questionShow(t *talk, args []string) int {
@@ -62,6 +65,16 @@ func questionAnswer(t *talk, args []string) int {
 	}
 	// The daemon itself waits up to 10 s for Claude to take the answers.
 	_, err := questionCall(talkLimit, wire.MethodQuestionAnswer, p)
+	return exitCode(t.name, err, t.stderr)
+}
+
+func questionAsk(t *talk, args []string) int {
+	block := t.flags.String("block", "", "")
+	id, code, done := t.questionID(args)
+	if done {
+		return code
+	}
+	_, err := questionCall(talkLimit, wire.MethodQuestionAsk, wire.QuestionAsk{QuestionName: id, Block: *block})
 	return exitCode(t.name, err, t.stderr)
 }
 
