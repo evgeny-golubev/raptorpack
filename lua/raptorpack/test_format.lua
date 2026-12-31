@@ -380,6 +380,28 @@ function tests.wrap_paragraphs()
 	equal(texts(f.wrap("a\27[31mb\tc", 40)), "ab c", "plain words")
 end
 
+function tests.report_of_each_kind()
+	local c = f.colours
+	for kind, want in pairs({ good = { "✓", c.mint }, bad = { "✗", c.red }, neutral = { "■", c.grey } }) do
+		local said, mark =
+			f.report({ result = { kind = kind, text = "a\27[31mb\nc" }, stage = { kind = "waiting", text = "x" } })
+		equal(said[1], '"ab c"', "its words, plain and in quotes")
+		equal(said[2], nil, "in no colour")
+		equal(mark[1], want[1], kind)
+		equal(mark[2], want[2], kind .. "'s colour")
+	end
+	local said, mark = f.report({ no_result = true })
+	equal(said[1], "ended without a result", "none")
+	equal(said[2], c.yellow, "in yellow")
+	equal(mark[1], "■", "its mark")
+	equal(mark[2], c.yellow, "the mark in yellow")
+	said, mark = f.report({ stage = { kind = "implementing", text = "an index\nreplaces it" } })
+	equal(said[1], "implementing · an index replaces it", "a stage")
+	equal(mark, nil, "a stage has no mark")
+	equal(f.report({}), nil, "no report")
+	equal(f.report({ result = { kind = "great", text = "x" } }), nil, "an unknown kind")
+end
+
 function tests.span_clock()
 	equal(f.span(7.9), "7s", "seconds")
 	equal(f.span(157), "2m37s", "minutes")

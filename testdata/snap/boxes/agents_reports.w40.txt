@@ -1,0 +1,8 @@
+
+╭ AGENTS · 1 r… ─ 0 own · ↗ 5 external ╮
+│ ● 5: ↗ codex implementing · An… 2:00 │
+│ ✓ 4: ↗ claude "The search take… 1:40 │
+│ ✗ 3: ↗ pi "2 tests still fail"  3:20 │
+│ ■ 2: ↗ agy "Nothing to review"  0:45 │
+│ ■ 1: ↗ claude ended without a … 1:00 │
+╰──────────────────────────────────────╯

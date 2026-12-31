@@ -51,7 +51,7 @@ end
 
 --- The row of routine `r` for n cells, and the texts that it left out. The
 --- result shrinks to its mark before the name is cut; a box that isn't `wide`
---- has no next starts.
+--- has no next starts. What the agent reports shows only where all of it fits.
 function M.row(r, n, picked, wide)
 	local name = plain(r.name)
 	local left = {
@@ -64,13 +64,25 @@ function M.row(r, n, picked, wide)
 	if r.state == "new" and plain(r.added_by) ~= "" then
 		label = "new, from " .. plain(r.added_by)
 	end
-	local function right(first, result)
-		local gap = first ~= "" and result ~= "" and "  " or ""
-		return { { first, c.dim }, { gap }, { result, look.colour } }
+	local results = { { { label, look.colour } }, { { look.mark, look.colour } } }
+	local said, mark = f.report(r)
+	local report = mark and { mark, { " " }, said } or said and { { said[1], look.colour } }
+	if mark and r.state == "done" then
+		results = { report, { mark } }
+	elseif report and r.state == "running" then
+		table.insert(results, 1, report)
 	end
-	local tries = { right(wide and start or "", label), right(wide and start or "", look.mark) }
-	if wide and not r.on and label ~= "" then
-		table.insert(tries, 2, right("", label)) -- the ○ says off too
+	local tries, shows = {}, {}
+	local function try(first, result)
+		local gap = first ~= "" and f.width(result) > 0 and "  " or ""
+		tries[#tries + 1] = f.concat({ { first, c.dim }, { gap } }, result)
+		shows[#tries] = result
+	end
+	for i, result in ipairs(results) do
+		try(wide and start or "", result)
+		if wide and not r.on and i < #results and f.width(result) > 0 then
+			try("", result) -- the ○ says off too
+		end
 	end
 	local at = #tries
 	for i = #tries, 1, -1 do
@@ -88,6 +100,9 @@ function M.row(r, n, picked, wide)
 	end
 	if at == #tries and look.mark ~= label then
 		missing[#missing + 1] = label
+	end
+	if said and shows[at] ~= report then
+		missing[#missing + 1] = said[1]
 	end
 	return f.spread(left, tries[at], n, true), missing
 end

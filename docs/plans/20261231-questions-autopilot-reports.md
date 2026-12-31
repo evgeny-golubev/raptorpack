@@ -509,11 +509,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 21
 
-- [ ] while it works: `implementing · an index replaces reading every note`
-- [ ] after its end: green `✓` with a good result, red `✗` with a bad one, grey `■` with a neutral one, and the sentence; `ended without a result` in yellow with `■`, never `✓`. A run that wasn't asked looks as today
-- [ ] the row stays one line
-- [ ] write tests for each state and the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] while it works: `implementing · an index replaces reading every note`
+- [x] after its end: green `✓` with a good result, red `✗` with a bad one, grey `■` with a neutral one, and the sentence; `ended without a result` in yellow with `■`, never `✓`. A run that wasn't asked looks as today
+- [x] the row stays one line
+- [x] write tests for each state and the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 23: Reports on the Dashboard
 

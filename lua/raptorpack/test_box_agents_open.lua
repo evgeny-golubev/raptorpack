@@ -142,6 +142,11 @@ function tests.goldens()
 		fits(rows, cols, "agents of hub_runs at " .. cols)
 		golden("agents_hub_runs", rows, cols)
 	end
+	for _, cols in ipairs({ 40, 24 }) do
+		golden("agents_reports", draw.agents(load("reports"), cols), cols)
+		local rows = box.agents(load("reports"), cols, now, nil, nil, nil, "claude-good0001")
+		golden("agents_report_selected", rows, cols)
+	end
 	has(draw.agents(load("open_items"), 40), "None in the last day")
 	equal(#draw.open(load("big"), 40), 0, "big has nothing open")
 end
@@ -238,7 +243,16 @@ function tests.focus_reverses_the_title()
 end
 
 function tests.fits_any_width()
-	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs", "question", "autopilot" }) do
+	for _, name in ipairs({
+		"claude_session",
+		"open_items",
+		"big",
+		"chat_talk",
+		"hub_runs",
+		"question",
+		"autopilot",
+		"reports",
+	}) do
 		local data = load(name)
 		for cols = 1, 60 do
 			fits(draw.agents(data, cols), cols, "agents of " .. name)
@@ -437,6 +451,56 @@ function tests.hub_runs_marks()
 	equal(mark({ state = "stopped", ["end"] = now }), "■", "stopped")
 	local rows = box.agents({ runs = { run({ state = "running" }) } }, 60, now + 1)
 	equal(style(rows, "●").bold, nil, "not bold on an odd second")
+end
+
+function tests.reports()
+	local good, bad = { kind = "good", text = "Fixed" }, { kind = "bad", text = "2 fail" }
+	local neutral, stage = { kind = "neutral", text = "Nothing" }, { kind = "implementing", text = "an index" }
+	local ended = "ended without a result"
+	local mint, red, grey = f.colours.mint.fg, "red", f.colours.grey.fg
+	for _, case in ipairs({
+		{ { state = "running", stage = stage }, "●", theme.of("codex").accent, "implementing · an index" },
+		{ { state = "running", blocked = true, stage = stage }, "?", red, "implementing · an index" },
+		{ { state = "running", result = good }, "✓", mint, '"Fixed"' },
+		{ { state = "done", result = good }, "✓", mint, '"Fixed"' },
+		{ { state = "done", result = bad }, "✗", red, '"2 fail"' },
+		{ { state = "done", result = neutral }, "■", grey, '"Nothing"' },
+		{ { state = "done", no_result = true }, "■", "yellow", ended },
+		{ { state = "failed", result = good }, "✗", red, '"Fixed"' },
+		{ { state = "timeout", result = good }, "✗", red, '"Fixed"' },
+		{ { state = "stopped", result = good }, "■", nil, '"Fixed"' },
+		{ { state = "done" }, "✓", mint, "Find it" },
+	}) do
+		local fields, mark, colour, said = unpack(case)
+		fields.task, fields["end"] = "Find it", now
+		local what = fields.state .. " " .. said
+		local rows = box.agents({ runs = { run(fields) } }, 60, now + 1)
+		equal(#rows, 4, what .. " is one row")
+		has({ rows[3] }, "│ " .. mark .. " 1: ↗ codex " .. said .. " ")
+		equal(style(rows, mark).fg, colour, what .. "'s mark")
+		equal(style(rows, " " .. said).fg, said == ended and "yellow" or nil, what .. " in its colour")
+	end
+end
+
+function tests.a_long_report_takes_the_time_axis()
+	local long = { kind = "good", text = "The search takes 20 ms and all of the tests pass" }
+	local fields = { state = "done", ["end"] = now, result = long, task = "Make it faster" }
+	local rows = box.agents({ runs = { run(fields) } }, 40, now)
+	has(rows, '│ ✓ 1: ↗ codex "The search takes… 1:00 │')
+	rows = box.agents({ runs = { run(fields) } }, 40, now, nil, nil, nil, "r1")
+	has(rows, "    Make it faster ")
+	has(rows, '    "The search takes 20 ms and all ')
+	has(rows, '    of the tests pass" ')
+	equal(#rows_of(rows, "r1"), 5, "the row, state · place, the task and the report on two")
+	rows = box.agents({ runs = { run(fields) } }, 80, now, nil, nil, nil, "r1")
+	equal(#rows_of(rows, "r1"), 3, "one that fits without the axis shows once")
+	rows = box.agents({ runs = { run(fields) } }, 24, now)
+	has(rows, "✓ 1: ↗ codex ")
+	has(rows, " 1:00")
+	fields.result = { kind = "good", text = "Fixed" }
+	rows = box.agents({ runs = { run(fields) } }, 60, now, nil, nil, nil, "r1")
+	has({ rows[3] }, "───")
+	equal(#rows_of(rows, "r1"), 3, "a report that fits shows once")
 end
 
 function tests.progress_row()

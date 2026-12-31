@@ -77,6 +77,7 @@ local function read(path)
 end
 
 local fixture = rex.json.decode(assert(read(snap_dir .. "routines.json"))).data
+local reports = rex.json.decode(assert(read(snap_dir .. "reports.json"))).data
 
 local function golden(name, rows, cols)
 	fits(rows, cols)
@@ -102,6 +103,8 @@ function tests.goldens()
 	for _, cols in ipairs({ 40, 24 }) do
 		golden("routines_routines", box.box(fixture, cols), cols)
 		golden("routines_selected", box.box(fixture, cols, nil, "routines", "Flaky tests"), cols)
+		golden("routines_reports", box.box(reports, cols), cols)
+		golden("routines_report_selected", box.box(reports, cols, nil, nil, "API docs"), cols)
 	end
 end
 
@@ -142,6 +145,54 @@ function tests.each_state()
 		"○ Dependencies    new, from claude-1"
 	)
 	has(one({ name = "Dependencies", on = false, state = "new", added_by = "a-long-agent-name" }, 40), "off  new │")
+end
+
+function tests.reports()
+	local c = f.colours
+	local good, stage = { kind = "good", text = "Fixed" }, { kind = "planning", text = "Reading it" }
+	for _, case in ipairs({
+		{ { state = "done", result = good }, '✓ "Fixed"', "✓", c.mint },
+		{ { state = "done", result = { kind = "bad", text = "2 fail" } }, '✗ "2 fail"', "✗", c.red },
+		{ { state = "done", result = { kind = "neutral", text = "None" } }, '■ "None"', "■", c.grey },
+		{ { state = "done", no_result = true }, "■ ended without a result", "■", c.yellow },
+		{ { state = "running", stage = stage }, "planning · Reading it", "planning · Reading it", c.blue },
+		{ { state = "running", result = good }, '✓ "Fixed"', "✓", c.mint },
+	}) do
+		local r, said, mark, colour = unpack(case)
+		r.name, r.on, r.next = "CI", true, "by hand"
+		local rows = one(r, 60, "CI")
+		has(rows, "by hand  " .. said .. " │")
+		equal(style(rows, mark).fg, colour.fg, said .. "'s colour")
+		equal(#rows, #one(r, 60), said .. " shows once")
+		has(one(r, 30), said)
+	end
+end
+
+function tests.a_report_that_does_not_fit_comes_with_the_selection()
+	local r = { name = "CI", on = true, next = "tomorrow 07:00", state = "done" }
+	r.result = { kind = "bad", text = "2 of the tests still fail" }
+	has(one(r, 40), "tomorrow 07:00  ✗ │")
+	equal(#one(r, 40), 4, "one row")
+	has(one(r, 40, "CI"), '│   "2 of the tests still fail"')
+	has(one(r, 24, "CI"), '\n  tomorrow 07:00\n  "2 of the tests still')
+	r.result, r.no_result = nil, true
+	has(one(r, 40), "tomorrow 07:00  ■ │")
+	has(one(r, 40, "CI"), "│   ended without a result")
+	r.no_result, r.state, r.stage = nil, "running", { kind = "planning", text = "Reading all of it" }
+	has(one(r, 40), "tomorrow 07:00  running │")
+	has(one(r, 40, "CI"), "│   planning · Reading all of it")
+	r.state = "blocked"
+	has(one(r, 60, "CI"), "needs you │")
+	has(one(r, 60, "CI"), "│   planning · Reading all of it")
+	r.stage, r.state, r.result = nil, "failed", { kind = "good", text = "Fixed" }
+	has(one(r, 60, "CI"), "✕ failed │")
+	has(one(r, 60, "CI"), '│   "Fixed"')
+	lacks(one(r, 60, "CI"), "✓")
+	r.on, r.state = false, "done"
+	has(one(r, 24), '○ CI           ✓ "Fixed"')
+	for cols = 1, 60 do
+		fits(box.box(reports, cols, nil, nil, "Flaky tests"), cols)
+	end
 end
 
 function tests.a_result_shrinks_before_the_name_is_cut()

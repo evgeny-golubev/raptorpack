@@ -87,7 +87,8 @@ func TestSnapFixtures(t *testing.T) {
 	order := slices.Concat(slices.Sorted(maps.Keys(handmade)), slices.Sorted(maps.Keys(built)), slices.Sorted(maps.Keys(later)))
 	all["question"] = questionHeld(t)
 	all["autopilot"] = questionOnAutopilot(t)
-	order = append(order, "question", "autopilot")
+	all["reports"] = reportsHere()
+	order = append(order, "question", "autopilot", "reports")
 	for _, name := range order {
 		data, err := json.Marshal(all[name])
 		uiMust(t, err)
@@ -185,6 +186,28 @@ func TestSnapFixtures(t *testing.T) {
 	if !s.Autopilot || len(s.Members) != 2 || !s.Members[0].Autopilot || s.Members[1].Autopilot ||
 		s.Ask == nil || s.Ask.Ends != goldenClock+8 || s.Ask.Answer != "Yes; Skip them" {
 		t.Errorf("autopilot has the ask %+v and the members %+v", s.Ask, s.Members)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "reports.json"))
+	said := func(stage, result transcript.Report, none bool) string {
+		return fmt.Sprintf("%s,%s,%t", stage.Kind, result.Kind, none)
+	}
+	shown = nil
+	for _, m := range s.Members {
+		shown = append(shown, said(m.Stage, m.Result, false))
+	}
+	for _, r := range s.Runs {
+		shown = append(shown, said(r.Stage, r.Result, r.NoResult))
+	}
+	for _, r := range s.Routines {
+		shown = append(shown, said(r.Stage, r.Result, r.NoResult))
+	}
+	if want := []string{
+		",,false", "implementing,,false", ",good,false", ",bad,false",
+		",,true", ",neutral,false", ",bad,false", ",good,false", "implementing,,false",
+		"planning,,false", ",bad,false", ",good,false", ",good,false", ",,true", ",neutral,false",
+	}; !slices.Equal(shown, want) {
+		t.Errorf("reports has %q, want %q", shown, want)
 	}
 
 	board := dashboardFixture(t)
@@ -447,6 +470,51 @@ func questionOnAutopilot(t *testing.T) sessiontab.Snapshot {
 	s.Autopilot, s.Members[0].Autopilot = true, true
 	s.Members = append(s.Members, sessiontab.Member{Block: "block:2", Agent: agent.Codex, Model: "GPT 5.5", State: rex.PaneIdle, Title: "Review the parser", Name: "codex-1"})
 	return s
+}
+
+// reportsHere has every report on members, Hub runs and routines.
+func reportsHere() sessiontab.Snapshot {
+	stage := transcript.Report{Kind: "implementing", Text: "An index replaces reading every note"}
+	good := transcript.Report{Kind: "good", Text: "The search takes 20 ms and all tests pass"}
+	bad := transcript.Report{Kind: "bad", Text: "2 tests still fail"}
+	neutral := transcript.Report{Kind: "neutral", Text: "Nothing to review"}
+	run := func(id string, kind agent.Kind, state hub.Status, task string, ago, took int64) sessiontab.Run {
+		r := sessiontab.Run{ID: id, External: true, Agent: kind, Kind: hub.Oneshot, State: state, Task: task, Start: goldenClock - ago}
+		if state != hub.Running {
+			r.End = r.Start + took
+		}
+		return r
+	}
+	none := run("claude-none0001", agent.Claude, hub.Done, "Look for slow queries", 900, 60)
+	none.NoResult = true
+	judged := run("agy-neutral001", agent.Agy, hub.Done, "Review the open pull requests", 700, 45)
+	judged.Result = neutral
+	failing := run("pi-bad00000001", agent.Pi, hub.Done, "Fix the flaky tests", 500, 200)
+	failing.Result = bad
+	fixed := run("claude-good0001", agent.Claude, hub.Done, "Make the search faster", 300, 100)
+	fixed.Result = good
+	working := run("codex-stage0001", agent.Codex, hub.Running, "Make the notes faster", 120, 0)
+	working.Stage = stage
+	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneWorking, Title: "Speed up the notes", Name: "claude-1"}
+	return sessiontab.Snapshot{
+		Tab: "notes", Selected: "block:1", Agent: agent.Claude, Title: claude.Title, Model: claude.Model,
+		Branch: "main", Repo: "/tmp/notes", Settings: config.Items(config.Defaults()),
+		Members: []sessiontab.Member{
+			claude,
+			{Block: "block:2", Agent: agent.Codex, State: rex.PaneWorking, Title: "Make the notes faster", Name: "codex-1", Hub: true, Stage: stage},
+			{Block: "block:3", Agent: agent.Pi, Model: "GPT 5.5", State: rex.PaneIdle, Title: "Make the search faster", Name: "pi-1", Hub: true, Result: good},
+			{Block: "block:4", Agent: agent.Claude, State: rex.PaneDone, Title: "Fix the flaky tests", Name: "claude-2", Hub: true, Result: bad},
+		},
+		Runs: []sessiontab.Run{none, judged, failing, fixed, working},
+		Routines: []sessiontab.Routine{
+			{Name: "API docs", On: true, Next: "by hand", State: "running", Stage: transcript.Report{Kind: "planning", Text: "Reading the routes"}},
+			{Name: "Flaky tests", On: true, Next: "Mon 28 Dec 06:00", State: "done", Result: bad},
+			{Name: "Nightly review", On: true, Next: "tomorrow 07:00", State: "done", Result: good},
+			{Name: "Release check", On: true, Next: "tomorrow 08:15", State: "failed", Error: "it reached its time limit", Result: good},
+			{Name: "Spelling", On: true, Next: "tomorrow 09:00", State: "done", NoResult: true},
+			{Name: "Triage", On: true, Next: "by hand", State: "done", Result: neutral},
+		},
+	}
 }
 
 // errorReading is a member whose transcript is still being read for the first

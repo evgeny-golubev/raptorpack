@@ -660,6 +660,72 @@ function tests.autopilot_in_members()
 	end
 end
 
+function tests.reports_in_members()
+	local env = load("reports")
+	local function member(cols, fields)
+		local m =
+			{ block = "block:2", agent = "codex", name = "codex-1", hub = true, title = "Write it", state = "idle" }
+		for k, v in pairs(fields) do
+			m[k] = v
+		end
+		env.data.members[2] = m
+		local rows = view.rows(env, cols, {})
+		fits(rows, cols, "members at " .. cols)
+		for _, row in ipairs(rows) do
+			if row.agent == "block:2" then
+				return row, (text(row):gsub("^│ ", ""):gsub(" │$", ""))
+			end
+		end
+	end
+	local function says(what, want, cols, fields)
+		local _, got = member(cols, fields)
+		equal(got, want, what)
+	end
+	local stage = { kind = "implementing", text = "an index" }
+	local good = { kind = "good", text = "Fixed" }
+	local bad = { kind = "bad", text = "2 of the tests still fail" }
+	says(
+		"a stage",
+		"  ● codex-1 ↗  ● working  implementing · an index       ",
+		60,
+		{ state = "working", stage = stage }
+	)
+	says(
+		"a cut stage",
+		"  ● codex-1 ↗  ● working  impleme… 43%",
+		42,
+		{ state = "working", stage = stage, used = 43 }
+	)
+	says(
+		"blocked",
+		"  ● codex-1 ↗  ● needs you  implementing · an index     ",
+		60,
+		{ state = "blocked", stage = stage }
+	)
+	says("a result", '  ● codex-1 ↗  ✓ idle  "Fixed"      ', 40, { result = good })
+	says("a done agent", '  ● codex-1 ↗  ✗ done  "2 of the t… ', 40, { state = "done", result = bad })
+	says("before the model", '  ● codex-1 ↗  ✗ idle  "2 of the t… ', 40, { result = bad, model = "GPT 5.5" })
+	says(
+		"the model where all fits",
+		'  ● codex-1 ↗ · GPT 5.5  ✓ idle  "Fixed"                ',
+		60,
+		{ result = good, model = "GPT 5.5" }
+	)
+	says("with the context", '  ● codex-1 ↗  ✗ idle  "2 of th… 43%', 40, { result = bad, used = 43 })
+	says("a failed agent", '  ● codex-1 ↗  ✕ failed  "Fixed"    ', 40, { state = "error", result = good })
+	says("one that asks", '  ● codex-1 ↗  ? asks you  "Fixed"  ', 40, { asks = true, result = good })
+	says("one with requests", '  ● codex-1 ↗  ● needs you  "Fix… ?1', 40, { asked = 1, result = good })
+	says("at 24", "  ● codex-1 ↗  ✓ idle   ", 24, { result = good })
+	local row = member(40, { result = bad })
+	for _, s in ipairs(row) do
+		if s[1] == "✗" then
+			equal(s[2].fg, "red", "the mark's colour")
+		elseif s[1]:find("tests", 1, true) then
+			equal(s[2], nil, "its words in none")
+		end
+	end
+end
+
 function tests.states()
 	for _, case in ipairs({
 		{ "blocked", "● needs you", "red" },

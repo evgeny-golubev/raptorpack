@@ -199,6 +199,24 @@ function M.one_line(s)
 	return (M.plain(s):gsub("%s+", " "))
 end
 
+local result_marks =
+	{ good = { "✓", M.colours.mint }, bad = { "✗", M.colours.red }, neutral = { "■", M.colours.grey } }
+
+--- What the agent of `r` (a run, routine or member) says of its work, as a
+--- span: its result in quotes, that it gave none, or its stage. Then the mark
+--- that an ended run gets for it. Nothing without a report.
+function M.report(r)
+	local result, stage = r.result, r.stage
+	local mark = type(result) == "table" and result_marks[result.kind]
+	if mark then
+		return { '"' .. M.one_line(result.text) .. '"' }, mark
+	elseif r.no_result then
+		return { "ended without a result", M.colours.yellow }, { "■", M.colours.yellow }
+	elseif type(stage) == "table" then
+		return { M.one_line(stage.kind) .. " · " .. M.one_line(stage.text) }
+	end
+end
+
 --- A folder as ~/… in the user's home.
 function M.short_path(path, home)
 	if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then

@@ -38,7 +38,7 @@ end
 
 --- A Hub run that the shown agent opened, as an external row: ↗ and its
 --- name, else its agent, in the agent's accent; ⇄ when interactive, ⧉ when
---- docked.
+--- docked. What its agent reports takes the place of the task.
 local function external_row(r, now)
 	local live = r.state == "running"
 	local failed = r.state == "failed" or r.state == "timeout"
@@ -48,10 +48,12 @@ local function external_row(r, now)
 		start = nil
 	end
 	local symbols = "↗" .. (r.kind == "interactive" and "⇄" or "") .. (r.docked and "⧉" or "")
-	local mark = r.state == "done" and { "✓", c.mint }
-		or failed and { "✗", c.red }
-		or live and (r.blocked and { "?", c.red } or { "●", colour })
+	local said, judged = f.report(r)
+	local mark = failed and { "✗", c.red }
+		or live and (r.blocked and { "?", c.red } or judged or { "●", colour })
+		or r.state == "done" and (judged or { "✓", c.mint })
 		or { "■", c.dim }
+	local task = f.plain(r.task):gsub("%s+", " ")
 	local place = r.docked and "docked"
 		or not r.open and "float closed"
 		or r.minimized and "float minimized"
@@ -62,11 +64,16 @@ local function external_row(r, now)
 		start = start,
 		stop = live and now or (tonumber(r["end"]) or start),
 		mark = mark,
-		lane = live and colour or failed and c.red or r.state == "done" and { fg = c.mint.fg, dim = true } or c.dim,
+		lane = live and colour
+			or mark[1] == "✗" and c.red
+			or mark[1] == "✓" and { fg = c.mint.fg, dim = true }
+			or c.dim,
 		label = {
 			{ symbols .. " " .. f.plain(r.name or r.agent or "agent"), colour },
-			{ " " .. f.plain(r.task):gsub("%s+", " ") },
+			said and { " " .. said[1], said[2] } or { " " .. task },
 		},
+		report = said and said[1],
+		task = task,
 		detail = f.plain(r.state) .. " · " .. place,
 		output = f.plain(r.output):gsub("%s+", " "),
 	}
@@ -140,8 +147,10 @@ end
 --- to 5, newest first, numbered oldest first. A ● is bold on even seconds.
 --- `colour` is the agent kind's subagent colour, Claude's by default. A
 --- running run's latest output line goes under it; run `selected` instead
---- gets its state and place, then its output, and its label reversed. Every
---- row of a run has row.run = its id. With nothing to show, one row says so.
+--- gets its state and place, then its output, and its label reversed. A
+--- report that needs the room takes that of the time axis, and the selected run
+--- then also gets its task and a report that was cut. Every row of a run has
+--- row.run = its id. With nothing to show, one row says so.
 function M.agents(data, cols, now, colour, folded, focus, selected)
 	local agent_c = { fg = colour or theme.of("claude").agent }
 	local agents, own, rows = lanes(data, now, agent_c)
@@ -182,8 +191,10 @@ function M.agents(data, cols, now, colour, folded, focus, selected)
 			for _, s in ipairs(a.label or {}) do
 				label[#label + 1] = { s[1], picked and { reverse = true, fg = s[2] and s[2].fg } or s[2] }
 			end
-			local row = f.pad(label, label_w)
-			if bar_w >= 4 then
+			local took = a.start and f.clock(a.stop - a.start) or ""
+			local long = a.report and f.width(label) > label_w
+			local row = long and label or f.pad(label, label_w)
+			if bar_w >= 4 and not long then
 				local span = math.max(1, to - from)
 				local s = a.start and math.floor((a.start - from) / span * (bar_w - 1)) + 1 or 1
 				local e = a.start and math.max(s, math.floor((a.stop - from) / span * (bar_w - 1)) + 1) or 0
@@ -196,12 +207,18 @@ function M.agents(data, cols, now, colour, folded, focus, selected)
 					end
 				end
 			end
-			local took = a.start and f.clock(a.stop - a.start) or ""
 			body[#body + 1] = f.spread(row, { { took } }, n, true)
 			ids[#body] = a.run
 			local extra = {}
 			if picked then
 				extra[1] = a.detail
+				if a.report and a.task ~= "" then
+					extra[2] = a.task
+				end
+				local cut = a.report and f.width(label) + 1 + #took > n
+				for _, line in ipairs(cut and f.wrap(a.report, n - 3) or {}) do
+					extra[#extra + 1] = line[1][1]
+				end
 			end
 			if a.run and a.output ~= "" and (picked or a.live) then
 				extra[#extra + 1] = a.output

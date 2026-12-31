@@ -110,7 +110,8 @@ function M.notices(cols, banner, toast, err)
 end
 
 --- A MEMBERS row of n cells: the model goes first when it gets narrow,
---- then the title in the gap. A ↗ marks one that runs in Hub.
+--- then the title in the gap, or what the agent reports in its place. The mark
+--- of a result takes that of done or idle. A ↗ marks one that runs in Hub.
 local function member_row(m, picked, n)
 	local accent = { fg = theme.of(m.agent).accent }
 	local name = plain(m.name or m.agent or "")
@@ -121,7 +122,12 @@ local function member_row(m, picked, n)
 		{ m.hub and " ↗" or "", accent },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
-	local st = { { "  " }, theme.badge(theme.state(m), m.agent, m.asks) }
+	local state = theme.state(m)
+	local st = { { "  " }, theme.badge(state, m.agent, m.asks) }
+	local said, mark = f.report(m)
+	if mark and not m.asks and (state == "done" or state == "idle") then
+		st = { { "  " }, mark, { " " .. theme.looks[state].label, theme.looks[state].colour } }
+	end
 	local right = {}
 	local function add(span)
 		if #right > 0 then
@@ -142,12 +148,14 @@ local function member_row(m, picked, n)
 	end
 	local room = n - f.width(right) - 1
 	local out = f.concat(row, model, st)
-	if f.width(out) > room then
+	if f.width(out) + (said and 2 + f.width({ said }) or 0) > room then
 		out = f.concat(row, st)
 	end
 	local title = plain(m.title or "")
 	local left = room - f.width(out)
-	if title ~= "" and left > 4 then
+	if left > 6 and said then
+		out = f.concat(out, { { "  " } }, f.fit({ said }, left - 2))
+	elseif left > 4 and not said and title ~= "" then
 		out = f.concat(out, { { "  " } }, f.clip({ { title } }, left - 2))
 	end
 	return fit(f.concat(f.pad(out, room, true), { { " " } }, right), n)
