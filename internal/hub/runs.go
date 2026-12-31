@@ -53,6 +53,8 @@ const (
 	maxLabel  = 36 // characters of the task
 	maxAnswer = 32_000
 	maxErrors = 8_000
+	// maxResult is the end of an answer in which its result is searched for.
+	maxResult = 1 << 20
 
 	// Truncated starts a saved text of which only the end is shown.
 	Truncated = "…(truncated)…\n"
@@ -87,6 +89,8 @@ type Run struct {
 	ExitCode    *int
 	Error       string
 	Resume      string // how its agent resumes, as a JSON list, or empty
+	Reported    bool   // its agent was asked for a report
+	Result      transcript.Report
 	Session     string // Rex's, of its tab
 	Window      string
 }
@@ -97,6 +101,7 @@ type End struct {
 	At     int64
 	Code   *int
 	Why    string
+	Result transcript.Report
 }
 
 // Runs are the Hub runs, with their files in a folder that hub-exec writes.
@@ -148,9 +153,9 @@ func LoginShell(shell string) string {
 // Add saves a run that is about to start.
 func (r *Runs) Add(ctx context.Context, run Run) error {
 	return r.change(ctx, `INSERT INTO hub_runs (id, tab_id, member_id, opener_id, opener_block, agent, mode, task, model, args,
-		folder, instance_id, rex_seen_at, started_at) VALUES (?, ?, nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		folder, instance_id, rex_seen_at, started_at, reported) VALUES (?, ?, nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.ID, run.Tab, run.Member, run.Opener, run.OpenerBlock, run.Agent, run.Mode, run.Task, run.Model, run.Args,
-		run.Folder, run.Instance, run.RexSeen, run.Started)
+		run.Folder, run.Instance, run.RexSeen, run.Started, run.Reported)
 }
 
 func (r *Runs) SetPane(ctx context.Context, id, block string) error {
@@ -163,9 +168,28 @@ func (r *Runs) End(ctx context.Context, id string, end End) (bool, error) {
 	err := r.store.Tx(ctx, func(tx *sql.Tx) (err error) {
 		ended, err = changed(ctx, tx, `UPDATE hub_runs SET status = ?, ended_at = ?, exit_code = ?, error = ?
 			WHERE id = ? AND status = 'running'`, end.Status, end.At, end.Code, end.Why, id)
+		if err != nil || ended == 0 || end.Result.Kind == "" {
+			return err
+		}
+		_, err = setResult(ctx, tx, id, end.Result)
 		return err
 	})
 	return ended == 1 && err == nil, err
+}
+
+// SetResult is true when the result is another one than before.
+func (r *Runs) SetResult(ctx context.Context, id string, result transcript.Report) (bool, error) {
+	var set int64
+	err := r.store.Tx(ctx, func(tx *sql.Tx) (err error) {
+		set, err = setResult(ctx, tx, id, result)
+		return err
+	})
+	return set == 1 && err == nil, err
+}
+
+func setResult(ctx context.Context, tx *sql.Tx, id string, result transcript.Report) (int64, error) {
+	return changed(ctx, tx, `UPDATE hub_runs SET result = ?1, result_text = ?2
+		WHERE id = ?3 AND (result <> ?1 OR result_text <> ?2)`, result.Kind, result.Text, id)
 }
 
 // Stop saves that `hub stop` ended a run, or that a stopped one must not come back. A
@@ -263,7 +287,8 @@ func (r *Runs) load(ctx context.Context, where string, args ...any) ([]Run, erro
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.tab_id, coalesce(r.member_id, 0), coalesce(m.name, ''), coalesce(r.opener_id, 0),
 				r.opener_block, r.agent, r.mode, r.task, r.model, r.args, r.folder, r.block_id, coalesce(r.dock_side, ''),
 				coalesce(r.dock_share, 0), r.instance_id, r.rex_seen_at, r.started_at, r.status, coalesce(r.stopped_by, ''),
-				coalesce(r.ended_at, 0), r.exit_code, r.error, coalesce(r.resume_argv, ''), t.session_id, t.window_id
+				coalesce(r.ended_at, 0), r.exit_code, r.error, coalesce(r.resume_argv, ''),
+				r.reported, r.result, r.result_text, t.session_id, t.window_id
 			FROM hub_runs r JOIN tabs t ON t.id = r.tab_id LEFT JOIN members m ON m.id = r.member_id
 			WHERE `+where+` ORDER BY r.started_at, r.rowid`, args...)
 		if err != nil {
@@ -274,7 +299,8 @@ func (r *Runs) load(ctx context.Context, where string, args ...any) ([]Run, erro
 			var o Run
 			if err := rows.Scan(&o.ID, &o.Tab, &o.Member, &o.Name, &o.Opener, &o.OpenerBlock, &o.Agent, &o.Mode, &o.Task, &o.Model,
 				&o.Args, &o.Folder, &o.Block, &o.DockSide, &o.DockShare, &o.Instance, &o.RexSeen, &o.Started, &o.Status, &o.StoppedBy,
-				&o.Ended, &o.ExitCode, &o.Error, &o.Resume, &o.Session, &o.Window); err != nil {
+				&o.Ended, &o.ExitCode, &o.Error, &o.Resume, &o.Reported, &o.Result.Kind, &o.Result.Text,
+				&o.Session, &o.Window); err != nil {
 				return err
 			}
 			all = append(all, o)
@@ -371,26 +397,39 @@ func (r *Runs) Saved(run Run) string {
 	return text
 }
 
-// savedText reads only the end of a file, which a runaway agent can make huge. Escape
-// sequences and spaces take room there too, so it reads more than the limit.
+// ResultOf is the result in the answer of a oneshot that was asked for a report.
+func (r *Runs) ResultOf(run Run) transcript.Report {
+	if !run.Reported || run.Mode != Oneshot {
+		return transcript.Report{}
+	}
+	text, _ := fileEnd(r.path(run.ID, ".md"), maxResult) // not Saved, whose cut can take the start of a code fence
+	return transcript.ResultOf(text)
+}
+
+// savedText reads more than the limit, as escape sequences and spaces take room too.
 func savedText(path string, limit int) string {
+	text, cut := fileEnd(path, int64(4*limit))
+	if text != "" && (cut || len(text) > limit) {
+		text = Truncated + savedEnd(text, limit, cut)
+	}
+	return text
+}
+
+// fileEnd reads only the end of a file, which a runaway agent can make huge. cut tells
+// that there is more before it.
+func fileEnd(path string, window int64) (text string, cut bool) {
 	file, err := os.Open(path)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
-		return ""
+		return "", false
 	}
-	window := int64(4 * limit)
 	start := max(0, info.Size()-window)
 	data, _ := io.ReadAll(io.NewSectionReader(file, start, window))
-	text := strings.TrimSpace(Plain(string(data)))
-	if text != "" && (start > 0 || len(text) > limit) {
-		text = Truncated + savedEnd(text, limit, start > 0)
-	}
-	return text
+	return strings.TrimSpace(Plain(string(data))), start > 0
 }
 
 // savedEnd masks the text before it's cut: the rest of a credential can't be masked

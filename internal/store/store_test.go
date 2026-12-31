@@ -167,7 +167,7 @@ func TestUpgradeFrom25(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.want(t, "PRAGMA user_version", "3")
+	s.want(t, "PRAGMA user_version", fmt.Sprint(len(steps)))
 	s.want(t, "SELECT name FROM members", "claude-1")
 	s.want(t, "SELECT coalesce(imported, '-') FROM threads ORDER BY id", "- ws-1/m1")
 	s.want(t, "SELECT text FROM posts", "why?")
@@ -180,6 +180,49 @@ func TestUpgradeFrom25(t *testing.T) {
 
 	if _, err := open(t.Context(), path, steps[:2]); !errors.Is(err, ErrNewer) {
 		t.Errorf("2.5's steps give the error %v", err)
+	}
+}
+
+// A database of 2.8 has the first three steps.
+func TestUpgradeFrom28(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raptorpack.db")
+	s := testOpen(t, path, steps[:3])
+	s.addTab(t, 1, nil)
+	s.addAsk(t, 1, 1, 1, "answered", 1, 1)
+	s.exec(t, `INSERT INTO hub_runs (id, tab_id, agent, mode, task, folder, instance_id, rex_seen_at, started_at, status, ended_at)
+		VALUES ('a', 1, 'pi', 'oneshot', 'fix it', '/x', 'i1', 1, 1, 'done', 2), ('b', 1, 'pi', 'partner', 'help', '/x', 'i1', 1, 1, 'running', NULL)`)
+	s.exec(t, `INSERT INTO routines (id, name, prompt, folder, agent, mode) VALUES (1, 'nightly', 'fix it', '/x', 'pi', 'oneshot')`)
+	s.exec(t, `INSERT INTO routine_runs (id, routine_id, hub_run, started_at, ended_at, state, answer)
+		VALUES (1, 1, 'a', 1, 2, 'done', 'RESULT good: Fixed.'), (2, 1, 'b', 3, NULL, 'running', '')`)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.want(t, "PRAGMA user_version", "4")
+	s.want(t, "SELECT name FROM members", "claude-1")
+	s.want(t, "SELECT state FROM requests", "answered")
+	s.want(t, "SELECT name FROM routines", "nightly")
+	s.want(t, "SELECT id || ' ' || task || ' ' || status || ' ' || reported || result || result_text FROM hub_runs ORDER BY id",
+		"a fix it done 0 b help running 0")
+	s.want(t, "SELECT id || ' ' || hub_run || ' ' || state || ' ' || answer || ' ' || reported || result || result_text FROM routine_runs ORDER BY id",
+		"1 a done RESULT good: Fixed. 0 2 b running  0")
+	for _, table := range []string{"hub_runs", "routine_runs"} {
+		for _, wrong := range []string{"reported = 2", "result = 'great'"} {
+			if err := s.try(t, "UPDATE "+table+" SET "+wrong); err == nil {
+				t.Errorf("%s takes %s", table, wrong)
+			}
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := open(t.Context(), path, steps[:3]); !errors.Is(err, ErrNewer) {
+		t.Errorf("2.8's steps give the error %v", err)
 	}
 }
 
@@ -200,7 +243,7 @@ func TestGrokForCursor(t *testing.T) {
 	}
 	s.want(t, "SELECT id || ' ' || agent || ' ' || coalesce(resume_argv, '-') FROM hub_runs ORDER BY id",
 		`cursor-a grok ["grok","--resume","c1"] cursor-b grok - pi-a pi ["pi","--session","p1"]`)
-	s.want(t, "PRAGMA user_version", "3")
+	s.want(t, "PRAGMA user_version", fmt.Sprint(len(steps)))
 }
 
 func TestNotOurs(t *testing.T) {

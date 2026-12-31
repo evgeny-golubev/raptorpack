@@ -13,6 +13,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 // trial has the routines of a new database, and a clock that starts at 08:00 in Berlin.
@@ -410,9 +411,10 @@ func TestRuns(t *testing.T) {
 	d.add("b", "")
 	first, err := d.Start(d.ctx, r.ID, d.now)
 	d.must(err)
-	first.Run.HubRun, first.Run.Block = "pi-1", "b1"
+	first.Run.HubRun, first.Run.Block, first.Run.Reported = "pi-1", "b1", true
 	d.must(d.Place(d.ctx, first.Run, "w1"))
 	first.Run.State, first.Run.Answer, first.Run.Error = Failed, "half", "too late"
+	first.Run.Result = transcript.Report{Kind: "good", Text: "Fixed."}
 	d.must(d.End(d.ctx, first.Run, d.now.Add(time.Minute)))
 	d.must(d.End(d.ctx, Run{ID: first.Run.ID, Routine: r.ID, State: Done}, d.now.Add(time.Hour))) // only the first end counts
 	want := first.Run

@@ -250,6 +250,70 @@ func TestRuns(t *testing.T) {
 	}
 }
 
+func TestResults(t *testing.T) {
+	d := newRunsTrial(t)
+	good, bad := transcript.Report{Kind: "good", Text: "Fixed."}, transcript.Report{Kind: "bad", Text: "It's broken."}
+	want := func(id string, reported bool, want transcript.Report) {
+		t.Helper()
+		if got := d.get(id); got.Reported != reported || got.Result != want {
+			t.Errorf("%s: asked %v with %+v, want %v with %+v", id, got.Reported, got.Result, reported, want)
+		}
+	}
+	set := func(result transcript.Report, want bool) {
+		t.Helper()
+		if set, err := d.SetResult(d.ctx, "pi-1", result); err != nil || set != want {
+			t.Errorf("%+v gives %v and %v", result, set, err)
+		}
+	}
+	asked := func(r *Run) { r.Reported = true }
+	d.add("pi-1", Interactive, asked)
+	want("pi-1", true, transcript.Report{})
+	set(bad, true)
+	set(good, true)
+	set(good, false)
+	d.end("pi-1", Failed)
+	want("pi-1", true, good)
+	set(transcript.Report{}, true)
+	want("pi-1", true, transcript.Report{})
+
+	d.add("pi-2", Oneshot, asked)
+	for _, result := range []transcript.Report{good, bad} { // only the first end counts
+		_, err := d.End(d.ctx, "pi-2", End{Status: Done, At: 5, Result: result})
+		d.must(err)
+	}
+	want("pi-2", true, good)
+	d.add("pi-3", Oneshot, nil)
+	want("pi-3", false, transcript.Report{})
+}
+
+func TestResultOf(t *testing.T) {
+	d := newRunsTrial(t)
+	const result = "\nRESULT good: Fixed.\n"
+	good := transcript.Report{Kind: "good", Text: "Fixed."}
+	for _, c := range []struct {
+		name, answer string
+		run          Run
+		want         transcript.Report
+	}{
+		{"asked", "\x1b[1mDone\x1b[0m\r\n\x1b[32mRESULT good: Fixed.\x1b[0m\r\n", Run{Mode: Oneshot, Reported: true}, good},
+		{"not asked", result, Run{Mode: Oneshot}, transcript.Report{}},
+		{"interactive", result, Run{Mode: Interactive, Reported: true}, transcript.Report{}},
+		{"none", "Done.", Run{Mode: Oneshot, Reported: true}, transcript.Report{}},
+		{"no answer", "", Run{Mode: Oneshot, Reported: true}, transcript.Report{}},
+		{"after a long code block", "```\n" + strings.Repeat("code\n", maxAnswer) + "```" + result, Run{Mode: Oneshot, Reported: true}, good},
+		{"after a huge answer", strings.Repeat("text\n", maxResult) + result, Run{Mode: Oneshot, Reported: true}, good},
+	} {
+		c.run.ID = "pi-1"
+		d.put("pi-1.md", c.answer)
+		if got := d.ResultOf(c.run); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+	if got := d.ResultOf(Run{ID: "pi-2", Mode: Oneshot, Reported: true}); got != (transcript.Report{}) {
+		t.Errorf("without the file: %+v", got)
+	}
+}
+
 func TestRunIDs(t *testing.T) {
 	testenv.Isolate(t)
 	path := filepath.Join(t.TempDir(), "x.db")

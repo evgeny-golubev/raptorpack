@@ -914,5 +914,5 @@ func TestImportIntoAnOlderDatabase(t *testing.T) {
 	runWant(t, h.importAll(), nil, "Copied from 1.x:\n", "  - 2 chat threads of the tab \"backend\", to ")
 	h.wantRows("SELECT label || ' ' || coalesce(imported, 'none') FROM threads JOIN tabs ON tabs.id = tab_id ORDER BY threads.id",
 		"mine none", "backend ws-00aa/m1", "backend ws-00aa/m3")
-	h.wantRows("PRAGMA user_version", "3")
+	h.wantRows("PRAGMA user_version", "4")
 }

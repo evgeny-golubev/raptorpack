@@ -25,9 +25,12 @@ var schema string
 //go:embed routines.sql
 var routines string
 
+//go:embed reports.sql
+var reports string
+
 // steps make the tables. The database has the number of those that it went
 // through, so a released step never changes: a new one goes to the end.
-var steps = []string{schema, importedThreads, routines}
+var steps = []string{schema, importedThreads, routines, reports}
 
 // importedThreads marks the threads that setup --import made of 1.x's chats, by
 // the workspace and the message that started them, such as ws-1a2b/m3. Each is
@@ -37,7 +40,7 @@ ALTER TABLE threads ADD COLUMN imported TEXT;
 CREATE UNIQUE INDEX imported_threads ON threads (imported) WHERE imported IS NOT NULL;
 `
 
-// grokForCursor runs at each start and isn't a step, so that 2.7 can still open the
+// grokForCursor runs at each start and isn't a step, so that 2.7 could still open 2.8's
 // database. Grok's program took over from Cursor's in 2.8.
 const grokForCursor = `
 UPDATE routines SET agent = 'grok' WHERE agent = 'cursor';

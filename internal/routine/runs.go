@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 type State string
@@ -37,6 +39,9 @@ type Run struct {
 	ByHand  bool
 	Error   string
 	Answer  string
+
+	Reported bool // its agent was asked for a report
+	Result   transcript.Report
 }
 
 // Start is a run that is saved as running, and whose agent the caller has to start now.
@@ -162,11 +167,12 @@ func (s *Routines) Skip(ctx context.Context, id int64) error {
 	})
 }
 
-// Place saves the HubRun, or the Block of an agent that was there already, and the tab.
+// Place saves the HubRun, or the Block of an agent that was there already, whether it is
+// asked for a report, and the tab.
 func (s *Routines) Place(ctx context.Context, run Run, window string) error {
 	return s.store.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET hub_run = ?, block_id = ? WHERE id = ?`,
-			run.HubRun, run.Block, run.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET hub_run = ?, block_id = ?, reported = ? WHERE id = ?`,
+			run.HubRun, run.Block, run.Reported, run.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE routines SET last_window = ? WHERE id = ?`, window, run.Routine)
@@ -174,12 +180,12 @@ func (s *Routines) Place(ctx context.Context, run Run, window string) error {
 	})
 }
 
-// End saves the State, Error and Answer of a run that is over. Only its first end counts.
+// End saves the State, Error, Answer and Result of a run that is over. Only its first end counts.
 // A routine whose schedule has no start left is switched off.
 func (s *Routines) End(ctx context.Context, run Run, now time.Time) error {
 	return s.store.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?, error = ?, answer = ?, ended_at = ?
-			WHERE id = ? AND state = 'running'`, run.State, run.Error, run.Answer, now.Unix(), run.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?, error = ?, answer = ?, result = ?, result_text = ?, ended_at = ?
+			WHERE id = ? AND state = 'running'`, run.State, run.Error, run.Answer, run.Result.Kind, run.Result.Text, now.Unix(), run.ID); err != nil {
 			return err
 		}
 		return offWhenOver(ctx, tx, run.Routine)
@@ -240,7 +246,7 @@ func offWhenOver(ctx context.Context, tx *sql.Tx, routine int64) error {
 func loadRuns(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Run, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, routine_id, hub_run, coalesce(request_id, 0),
 			coalesce(nullif(block_id, ''), (SELECT h.block_id FROM hub_runs h WHERE h.id = hub_run), ''), started_at,
-			coalesce(ended_at, 0), state, by_hand, error, answer
+			coalesce(ended_at, 0), state, by_hand, error, answer, reported, result, result_text
 		FROM routine_runs WHERE `+where+` ORDER BY id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -250,7 +256,7 @@ func loadRuns(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Run
 	for rows.Next() {
 		var r Run
 		if err := rows.Scan(&r.ID, &r.Routine, &r.HubRun, &r.Request, &r.Block, &r.Started,
-			&r.Ended, &r.State, &r.ByHand, &r.Error, &r.Answer); err != nil {
+			&r.Ended, &r.State, &r.ByHand, &r.Error, &r.Answer, &r.Reported, &r.Result.Kind, &r.Result.Text); err != nil {
 			return nil, err
 		}
 		runs = append(runs, r)
