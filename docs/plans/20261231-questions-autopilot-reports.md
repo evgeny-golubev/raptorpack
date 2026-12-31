@@ -404,11 +404,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** none
 
-- [ ] `STAGE <analyzing|planning|implementing|reviewing|waiting>: <sentence>` on a line of its own in an agent's text sets the stage; the last one counts; not inside a code fence, a quote or a list
-- [ ] `RESULT <good|bad|neutral>: <sentence>` counts only as the last line of the last text of an ended turn. A new prompt clears both
-- [ ] one function reads the result from a plain answer too, for a oneshot's file and an answered request
-- [ ] write tests for each of the six agents' transcripts: both lines, none, a quoted one, one in a fence, an unknown word, text after the RESULT, a very long line
-- [ ] run tests - must pass
+- [x] `STAGE <analyzing|planning|implementing|reviewing|waiting>: <sentence>` on a line of its own in an agent's text sets the stage; the last one counts; not inside a code fence, a quote or a list
+- [x] `RESULT <good|bad|neutral>: <sentence>` counts only as the last line of the last text of an ended turn. A new prompt clears both
+- [x] one function reads the result from a plain answer too, for a oneshot's file and an answered request
+- [x] write tests for each of the six agents' transcripts: both lines, none, a quoted one, one in a fence, an unknown word, text after the RESULT, a very long line
+- [x] run tests - must pass
 
 ### Task 18: Ask handed-off agents for reports
 

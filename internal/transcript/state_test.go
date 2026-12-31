@@ -467,6 +467,12 @@ func TestAsksOfEachAgent(t *testing.T) {
 	}
 	equal(t, "an interrupted turn", s.Asks(), false)
 
+	s.addPrompt("Go on")
+	s.Seq++
+	s.reply("RESULT good: Fixed.")
+	s.stopTurn()
+	equal(t, "the result of an interrupted turn", s.Result(), Report{})
+
 	s = NewState("codex")
 	for _, item := range []string{
 		`{"type":"task_started"}`,

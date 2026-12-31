@@ -121,6 +121,7 @@ type Turn struct {
 	Edits   int                  `json:"edits,omitempty"`
 	Errors  int                  `json:"errors,omitempty"`
 	Agents  int                  `json:"agents,omitempty"`
+	Stage   Report               `json:"stage,omitzero"`
 
 	hunkBytes int // of all Files, up to hunkLimit
 }
@@ -285,15 +286,28 @@ func (s *State) addPrompt(text string) {
 
 func (s *State) reply(text string) {
 	s.LastText = Reply{Text: text, Seq: s.Seq}
+	if stage := stageOf(text); stage.Kind != "" {
+		s.Turn.Stage = stage
+	}
+}
+
+// finalText is the last message of a turn that has ended, or "".
+func (s *State) finalText() string {
+	if s.Turn.Running() || s.Turn.Stopped || s.LastText.Seq <= s.Turn.Seq {
+		return ""
+	}
+	return s.LastText.Text
+}
+
+// Result is the result that the agent gave at the end of its turn.
+func (s *State) Result() Report {
+	return ResultOf(s.finalText())
 }
 
 // Asks says that the turn has ended with a question to the user: the last line of
 // its last message is one. A code block at the end has its fence as the last line.
 func (s *State) Asks() bool {
-	if s.Turn.Running() || s.Turn.Stopped || s.LastText.Seq <= s.Turn.Seq {
-		return false
-	}
-	text := strings.TrimSpace(s.LastText.Text)
+	text := strings.TrimSpace(s.finalText())
 	line := strings.TrimRight(text[strings.LastIndexByte(text, '\n')+1:], afterMark)
 	return strings.HasSuffix(line, "?") || strings.HasSuffix(line, "？")
 }
