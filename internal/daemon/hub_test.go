@@ -553,8 +553,8 @@ func TestHubResultAtTheEnd(t *testing.T) {
 		d.wantStatus(id, status)
 		d.wantResult(id, "good", "Fixed.")
 		d.end()
-		if len(d.h.readers) != 0 {
-			t.Errorf("%s: still reads %+v", status, d.h.readers)
+		if len(d.h.reports) != 0 {
+			t.Errorf("%s: still reads %d transcripts", status, len(d.h.reports))
 		}
 	}
 }
@@ -588,8 +588,8 @@ func TestHubResultNotAsked(t *testing.T) {
 	d.looked()
 	d.wantResult(id, "", "")
 	d.end()
-	if saved, err := d.h.runs.Get(t.Context(), id); err != nil || saved.Reported || len(d.h.readers) != 0 {
-		t.Errorf("the run is %+v, %v, and %d transcripts are read", saved, err, len(d.h.readers))
+	if saved, err := d.h.runs.Get(t.Context(), id); err != nil || saved.Reported || len(d.h.reports) != 0 {
+		t.Errorf("the run is %+v, %v, and %d transcripts are read", saved, err, len(d.h.reports))
 	}
 }
 
@@ -639,8 +639,8 @@ func TestHubResultUnreadable(t *testing.T) {
 	d.wantStatus(id, "done")
 	d.wantResult(id, "good", "Fixed.")
 	d.end()
-	if err := d.h.readResults(t.Context()); err != nil || len(d.h.readers) != 0 || len(d.h.unread) != 0 {
-		t.Errorf("got %v, and still reads %+v", err, d.h.readers)
+	if err := d.h.readResults(t.Context()); err != nil || len(d.h.reports) != 0 {
+		t.Errorf("got %v, and still reads %d transcripts", err, len(d.h.reports))
 	}
 }
 
