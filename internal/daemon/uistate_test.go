@@ -152,3 +152,33 @@ func TestUIStateOfPonds(t *testing.T) {
 		t.Errorf("the earlier server's are left: %v", u.data.Ponds)
 	}
 }
+
+func TestUIStateOfAutopilot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ui.json")
+	uiMust(t, os.WriteFile(path, []byte(`{"instance_id": "rex:1", "panes": {"block:1": {"tab_id": "tab:1"}}}`), 0o600)) // of 2.8
+	u := uiLoad(t, path)
+	who, later, over := claude(1), claude(2), claude(3)
+	over.Agent.PID = 1 << 30 // over the highest PID
+	wants := func(what, instance string, who process, on, switched bool) {
+		t.Helper()
+		if gotOn, got := u.autopilot(instance, who); gotOn != on || got != switched {
+			t.Errorf("%s: on %t, switched %t", what, gotOn, got)
+		}
+	}
+	wants("at first", "rex:1", who, false, false)
+	uiMust(t, u.setAutopilot("rex:1", over, new(true)), u.setAutopilot("rex:1", who, new(false)), u.setAutopilot("rex:1", who, new(true)))
+
+	u = uiLoad(t, path)
+	wants("after a restart", "rex:1", who, true, true)
+	wants("a later process in the pane", "rex:1", later, false, false)
+	wants("in another Rex Server", "rex:2", who, false, false)
+	if len(u.data.Switches) != 1 || len(u.panes("rex:1")) != 1 {
+		t.Errorf("ui.json has %+v", u.data)
+	}
+	uiMust(t, u.setAutopilot("rex:1", who, new(false)))
+	wants("switched off", "rex:1", who, false, true)
+	uiMust(t, u.setAutopilot("rex:1", who, nil))
+	wants("cleared", "rex:1", who, false, false)
+	uiMust(t, u.setAutopilot("rex:1", who, new(true)), u.setPondClosed("rex:2", "tab:1", true))
+	wants("after another Rex Server came", "rex:1", who, false, false)
+}

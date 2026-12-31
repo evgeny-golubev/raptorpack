@@ -1456,3 +1456,42 @@ func TestFollowFocusOnAHubFloat(t *testing.T) {
 		wants("stopped from the sidecar", "a", "codex-i stopped external open | claude-d running docked open")
 	})
 }
+
+func TestFollowFocusOnAQuestionFloat(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "task a")
+		f.session(2, "task b")
+		agents := []wire.AgentPane{followAgent("a", 1), followAgent("b", 2)}
+		focus := func(block string, floats ...paneInfo) {
+			f.model.setTabs(map[string]tab{"side": {id: "t", label: "work", active: true, focused: block, agents: agents, panes: floats}})
+			followWait(sendEvery)
+		}
+		wants := func(what, selected string) {
+			t.Helper()
+			if got := f.last().Selected; got != selected {
+				t.Errorf("%s: %q is selected, want %q", what, got, selected)
+			}
+		}
+		float := paneInfo{block: "q", label: questionFormLabel("AAAAAAAAA")}
+		focus("b")
+		follower := f.follow("side")
+		followWait(time.Second)
+		wants("at the start", "b")
+		follower.pin("a")
+		followWait(sendEvery)
+		focus("q", float)
+		wants("the question's float is open", "a")
+		focus("b")
+		wants("it closed", "a")
+		focus("shell")
+		focus("b")
+		wants("a plain pane had the focus", "b")
+
+		focus("q", float)
+		follower.pin("a")
+		followWait(sendEvery)
+		wants("selected while the float is open", "a")
+		focus("b")
+		wants("that float closed", "a")
+	})
+}

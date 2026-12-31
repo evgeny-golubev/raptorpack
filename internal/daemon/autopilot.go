@@ -1,0 +1,264 @@
+package daemon
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const (
+	recommendedMark = "(Recommended)" // Claude's own, at the end of an option's label
+
+	decideYourself = "Autopilot answers here, and the user hasn't seen this question. Decide it yourself, and say in one " +
+		"sentence what you chose and why. This approves no merge, push, post, delete, release or deploy, nor anything " +
+		"else that needs the user's yes."
+	decidesItself = "decides itself" // decideYourself for the panels
+
+	clockGap = 10 * time.Second // of wall clock between two looks, after which the clocks start again
+)
+
+// autopilot answers a held question with what Claude recommends once its clock runs out.
+// The lock of the questions also guards it.
+type autopilot struct {
+	settings *settings
+	ui       *uiState
+	log      *slog.Logger
+	wall     func() time.Time // also goes on while the Mac sleeps, unlike Go's own
+	looked   time.Time
+	given    map[process][]givenAnswer
+}
+
+// clock never changes once it runs.
+type clock struct {
+	wait    config.Seconds
+	ends    time.Time
+	answers map[string]string
+	short   []string // the answer to each question for the panels, not masked
+}
+
+// givenAnswer is one that Autopilot gave, not masked.
+type givenAnswer struct {
+	at               time.Time
+	question, answer string
+}
+
+func newAutopilot(s *settings, ui *uiState, log *slog.Logger) *autopilot {
+	return &autopilot{
+		settings: s, ui: ui, log: log, given: map[process][]givenAnswer{},
+		wall: func() time.Time { return time.Now().Round(0) },
+	}
+}
+
+// autopilotShown is what the panels show of an agent's Autopilot.
+type autopilotShown struct {
+	on    bool
+	clock *clock // nil while none runs
+	given []givenAnswer
+}
+
+// autopilotOf is off for a nil q.
+func (q *questions) autopilotOf(who process) autopilotShown {
+	if q == nil || q.auto == nil {
+		return autopilotShown{}
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	shown := autopilotShown{given: slices.Clone(q.auto.given[who])}
+	_, shown.on = q.autopilotOn(who)
+	if one := q.held[who]; one != nil && one.state == wire.QuestionOpen && !one.lost {
+		shown.clock = one.clock
+	}
+	return shown
+}
+
+// switchAutopilot saves the user's switch for this agent. With nil the setting for all
+// agents counts again.
+func (q *questions) switchAutopilot(who process, on *bool) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	instance := q.status().Rex.InstanceID
+	if instance == "" {
+		return errNoRex
+	}
+	err := q.auto.ui.setAutopilot(instance, who, on)
+	q.tell()
+	wake(q.woken)
+	return err
+}
+
+// autopilotOn needs the lock. Nobody can tell what a broken settings file means, so with
+// one Autopilot is off, also for an agent that the user switched on.
+func (q *questions) autopilotOn(who process) (config.Seconds, bool) {
+	if who.Agent.Kind != agent.Claude {
+		return 0, false
+	}
+	set, err := q.auto.settings.autopilot()
+	if err != nil {
+		return 0, false
+	}
+	on, switched := q.auto.ui.autopilot(q.status().Rex.InstanceID, who)
+	return set.Seconds, on || !switched && set.All
+}
+
+// clockFor needs the lock. It is how long the question waits for the user, and false when
+// Autopilot must not answer it.
+func (q *questions) clockFor(who process, one *question) (config.Seconds, bool) {
+	if one.state != wire.QuestionOpen || one.lost || one.hooks == 0 || one.users || one.auto {
+		return 0, false
+	}
+	// Without Rex, nobody can tell whether the user came to the pane.
+	status := q.status()
+	if !status.Rex.Connected || !slices.ContainsFunc(status.Agents, func(a wire.AgentPane) bool { return processIn(a) == who }) {
+		return 0, false
+	}
+	return q.autopilotOn(who)
+}
+
+// clocks starts and stops the clocks, and answers the questions whose time is up. It
+// returns when to look again. current has the questions that the transcript just told to
+// be open.
+func (q *questions) clocks(ctx context.Context, current map[*question]bool) time.Duration {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	next, a := q.every, q.auto
+	if a == nil {
+		return next
+	}
+	a.settings.load() // the user may have edited the file
+	now := a.wall()
+	gap := now.Sub(a.looked)
+	a.looked = now
+	q.lookAtFocus()
+	changed := false
+	for who, one := range q.held {
+		wait, on := q.clockFor(who, one)
+		if !on {
+			changed = changed || one.clock != nil
+			one.clock = nil
+			continue
+		}
+		if one.clock == nil || one.clock.wait != wait || gap < 0 || gap > clockGap {
+			answers, short := recommended(one.texts)
+			one.clock = &clock{wait: wait, ends: time.Now().Add(time.Duration(wait) * time.Second), answers: answers, short: short}
+			changed = true
+		}
+		left := time.Until(one.clock.ends)
+		switch {
+		case left > 0:
+			next = min(next, left)
+		case current[one]:
+			q.answerItself(ctx, who, one)
+		}
+	}
+	if changed {
+		q.tell()
+	}
+	return next
+}
+
+// answerItself needs the lock, held since clockFor allowed it.
+func (q *questions) answerItself(ctx context.Context, who process, one *question) {
+	c := one.clock
+	if err := q.send(one, c.answers, true); err != nil {
+		q.auto.log.Warn("Autopilot's answer not sent", "pane", who.Block, "err", err)
+		return
+	}
+	go func() {
+		err := q.arrives(ctx, one)
+		if err != nil {
+			q.auto.log.Warn("Autopilot's answer failed", "pane", who.Block, "err", err)
+			return
+		}
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		maps.DeleteFunc(q.auto.given, func(p process, _ []givenAnswer) bool { return ended(p) })
+		for i, text := range one.texts {
+			q.auto.given[who] = append(q.auto.given[who], givenAnswer{time.Now(), text.Text, c.short[i]})
+		}
+		q.tell()
+	}()
+}
+
+// recommended gives the answers by the questions' texts, and in short for the panels.
+// Claude decides all of them itself unless each has an option that it recommends.
+func recommended(asked []wire.Question) (answers map[string]string, short []string) {
+	answers = map[string]string{}
+	for _, one := range asked {
+		var labels, names []string
+		for _, option := range one.Options {
+			name, marked := strings.CutSuffix(strings.TrimSpace(option.Label), recommendedMark)
+			if marked && (one.MultiSelect || labels == nil) {
+				labels, names = append(labels, option.Label), append(names, strings.TrimSpace(name))
+			}
+		}
+		if labels == nil {
+			for _, each := range asked {
+				answers[each.Text] = decideYourself
+			}
+			return answers, slices.Repeat([]string{decidesItself}, len(asked))
+		}
+		answers[one.Text] = strings.Join(labels, ", ")
+		short = append(short, strings.Join(names, ", "))
+	}
+	return answers, short
+}
+
+// opened is for the user who opens this question's float.
+func (q *questions) opened(id string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for who, one := range q.held {
+		if one.id == id {
+			q.takeOver(who, one)
+		}
+	}
+}
+
+// focusChanged is called after each change of the panes, so that not even a short visit of
+// the user is missed.
+func (q *questions) focusChanged() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.lookAtFocus()
+}
+
+// lookAtFocus needs the lock.
+func (q *questions) lookAtFocus() {
+	if q.auto == nil || len(q.held) == 0 {
+		return
+	}
+	for _, a := range q.status().Agents {
+		who := processIn(a)
+		one := q.held[who]
+		if one == nil {
+			continue
+		}
+		if a.Focused && one.away {
+			q.takeOver(who, one)
+		}
+		one.away = !a.Focused
+	}
+}
+
+// takeOver needs the lock. The question is the user's from now on, and so are the agent's
+// next ones until the user switches Autopilot on again.
+func (q *questions) takeOver(who process, one *question) {
+	if q.auto == nil || one.users || one.state != wire.QuestionOpen {
+		return
+	}
+	one.users, one.clock = true, nil
+	q.auto.settings.load()
+	if _, on := q.autopilotOn(who); on {
+		if err := q.auto.ui.setAutopilot(q.status().Rex.InstanceID, who, new(false)); err != nil {
+			q.auto.log.Warn("ui.json not saved", "pane", who.Block, "err", err)
+		}
+	}
+	q.tell()
+}

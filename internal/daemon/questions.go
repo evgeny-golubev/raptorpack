@@ -35,6 +35,7 @@ type questions struct {
 	every     time.Duration // between two looks at the transcripts
 	began     time.Time
 	woken     chan struct{}
+	auto      *autopilot // nil in most tests
 
 	mu   sync.Mutex
 	held map[process]*question
@@ -55,6 +56,11 @@ type question struct {
 
 	answers map[string]string
 	until   time.Time // when answers end without a confirmation
+	auto    bool      // Autopilot gave answers, which it does only once
+
+	clock *clock // Autopilot's, or nil
+	users bool   // the user opened its float, came to its pane or answered, so Autopilot doesn't
+	away  bool   // its pane was without the focus at the last look
 }
 
 func newQuestions(files agentFiles, status func() wire.Status) *questions {
@@ -183,6 +189,7 @@ func (q *questions) hold(ctx context.Context, who process, p wire.HookQuestion, 
 		}
 		one = &question{id: p.ID, asked: asked, texts: p.Questions, state: wire.QuestionOpen}
 		q.held[who] = one
+		q.lookAtFocus()
 	}
 	one.hooks++
 	one.lost = false
@@ -195,7 +202,7 @@ func (q *questions) hold(ctx context.Context, who process, p wire.HookQuestion, 
 			return wire.HookAnswers{}, ctx.Err()
 		case one.state != wire.QuestionOpen:
 			return wire.HookAnswers{Over: true}, nil
-		case time.Now().Before(one.until):
+		case time.Now().Before(one.until) && (!one.auto || !one.users):
 			return wire.HookAnswers{Answers: one.answers}, nil
 		}
 		news := q.news
@@ -321,10 +328,19 @@ func answersTo(asked []wire.Question, picks []wire.QuestionPick) (map[string]str
 	return answers, nil
 }
 
-// give sends the answers, and returns once the question's hook has passed them on.
+// give sends the user's answers, and returns once the question's hook has passed them on.
 func (q *questions) give(ctx context.Context, one *question, answers map[string]string) error {
 	q.mu.Lock()
-	defer q.mu.Unlock()
+	err := q.send(one, answers, false)
+	q.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return q.arrives(ctx, one)
+}
+
+// send needs the lock. auto is for Autopilot's answers.
+func (q *questions) send(one *question, answers map[string]string, auto bool) error {
 	switch {
 	case one.state == wire.QuestionAnswered:
 		return errors.New("this question is answered already, so nothing was sent")
@@ -334,7 +350,15 @@ func (q *questions) give(ctx context.Context, one *question, answers map[string]
 		return errors.New("another answer to this question is on its way, so nothing was sent")
 	}
 	one.answers, one.until = answers, time.Now().Add(q.limit)
+	one.auto, one.users, one.clock = auto, one.users || !auto, nil
 	q.tell()
+	return nil
+}
+
+// arrives waits until the hook has passed on the answers that were just sent.
+func (q *questions) arrives(ctx context.Context, one *question) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	timer, timeUp := time.After(q.limit), false
 	for {
 		switch {
@@ -360,12 +384,13 @@ func (q *questions) give(ctx context.Context, one *question, answers map[string]
 	}
 }
 
-// run ends the questions of which only a transcript or the end of a process tells.
+// run ends the questions of which only a transcript or the end of a process tells, and
+// has Autopilot's clocks.
 func (q *questions) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		var next <-chan time.Time
-		if q.look(ctx) {
-			next = time.After(q.every)
+		if open := q.look(ctx); len(open) > 0 {
+			next = time.After(q.clocks(ctx, open))
 		}
 		select {
 		case <-ctx.Done():
@@ -375,8 +400,9 @@ func (q *questions) run(ctx context.Context) {
 	}
 }
 
-// look tells whether a question is open, so that the next look is needed.
-func (q *questions) look(ctx context.Context) bool {
+// look gives the open questions, for which the next look is needed, with whether the
+// transcript could be read and doesn't tell that they are over.
+func (q *questions) look(ctx context.Context) map[*question]bool {
 	open := map[*question]process{}
 	q.mu.Lock()
 	for who, one := range q.held {
@@ -393,19 +419,23 @@ func (q *questions) look(ctx context.Context) bool {
 	}
 	q.mu.Unlock()
 	maps.DeleteFunc(q.read, func(one *question, _ *reading) bool { _, still := open[one]; return !still })
+	looked := map[*question]bool{}
 	for one, who := range open {
 		r := q.read[one]
 		if r == nil {
 			r = &reading{}
 			q.read[one] = r
 		}
-		if r.read(ctx, q.transcriptOf(ctx, who)) && r.over(one) {
+		read := r.read(ctx, q.transcriptOf(ctx, who))
+		over := read && r.over(one)
+		looked[one] = read && !over
+		if over {
 			q.mu.Lock()
 			q.end(one)
 			q.mu.Unlock()
 		}
 	}
-	return len(open) > 0
+	return looked
 }
 
 // transcriptOf is empty when it isn't known.

@@ -12,7 +12,9 @@ const questionFormFlavor = "dev.raptorpack.question" // the Lua block type of th
 
 // questionFormLabel tells the floats of two questions apart, also after a restart of the
 // daemon. It has none of the question's text, which is private, since ui.json keeps labels.
-func questionFormLabel(id string) string { return "Question " + id[:min(len(id), 8)] }
+func questionFormLabel(id string) string { return questionFormPrefix + id[:min(len(id), 8)] }
+
+const questionFormPrefix = "Question "
 
 // handleAsk adds the method that opens the float in which the user answers a question.
 func (q *questions) handleAsk(s *server, h *hubs, asAgent func(context.Context, talker) (string, error)) {
@@ -30,6 +32,7 @@ func (q *questions) handleAsk(s *server, h *hubs, asAgent func(context.Context, 
 			if shown.State != wire.QuestionOpen {
 				return nil, errors.New("this question is over, so there is nothing to answer")
 			}
+			q.opened(p.ID)
 			return nil, h.openForm(ctx, routineForm{
 				flavor: questionFormFlavor, name: p.ID, focus: true, place: inTabOf(cmp.Or(p.Block, who.pane)),
 			})

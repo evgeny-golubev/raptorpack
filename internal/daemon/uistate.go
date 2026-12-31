@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
@@ -30,6 +31,20 @@ type uiData struct {
 	Panes    map[string]uiPane `json:"panes"`           // ours, by block ID
 	Closed   []string          `json:"closed_sidecars"` // tabs where the user closed it
 	Ponds    []string          `json:"closed_ponds,omitempty"`
+	Switches []uiSwitch        `json:"autopilot,omitempty"`
+}
+
+// uiSwitch is whether the user has Autopilot on or off for one agent's process.
+type uiSwitch struct {
+	Block   string     `json:"block_id"`
+	Agent   agent.Kind `json:"agent"`
+	PID     int        `json:"pid"`
+	Started int64      `json:"started"`
+	On      bool       `json:"on"`
+}
+
+func (s uiSwitch) process() process {
+	return process{Block: s.Block, Agent: agent.Identity{Kind: s.Agent, PID: s.PID, Started: s.Started}}
 }
 
 type uiPane struct {
@@ -141,6 +156,29 @@ func (u *uiState) setPondClosed(instance, tab string, closed bool) error {
 	defer u.mu.Unlock()
 	u.follow(instance)
 	return u.set(&u.data.Ponds, tab, closed)
+}
+
+// autopilot is the user's switch for this agent, if there is one.
+func (u *uiState) autopilot(instance string, who process) (on, switched bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance != instance {
+		return false, false
+	}
+	i := slices.IndexFunc(u.data.Switches, func(s uiSwitch) bool { return s.process() == who })
+	return i >= 0 && u.data.Switches[i].On, i >= 0
+}
+
+// setAutopilot removes the switch with nil, and always those of the agents that have ended.
+func (u *uiState) setAutopilot(instance string, who process, on *bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.follow(instance)
+	u.data.Switches = slices.DeleteFunc(u.data.Switches, func(s uiSwitch) bool { return s.process() == who || ended(s.process()) })
+	if on != nil {
+		u.data.Switches = append(u.data.Switches, uiSwitch{who.Block, who.Agent.Kind, who.Agent.PID, who.Agent.Started, *on})
+	}
+	return u.save()
 }
 
 func (u *uiState) follow(instance string) {

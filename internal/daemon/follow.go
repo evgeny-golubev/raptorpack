@@ -59,7 +59,7 @@ type follower struct {
 
 	mu       sync.Mutex
 	pinned   string // a block ID, or empty to follow the focus
-	pinFocus string // the tab's focused pane when it was pinned, or focusKept for a Hub float
+	pinFocus string // the tab's focused pane when it was pinned, or focusKept for a passing float
 	// shownChanges are those in the last snapshot, for the diff of a file in it.
 	shownChanges *changes.Data
 
@@ -85,7 +85,7 @@ type follower struct {
 	saidAt    time.Time           // when it was last read
 	news      <-chan struct{}     // closed once it may have changed since. Nil when it has to be read
 	places    map[string]runPlace // of the open panes of Hub runs, by block ID
-	focusKept string              // the last focused pane that isn't a Hub float
+	focusKept string              // the last focused pane that isn't a passing float
 }
 
 // tabTalk is what a tab shows of its conversation.
@@ -184,7 +184,7 @@ func newFollower(m *model, t *talk, from *sources, window string, settings func(
 }
 
 // pin shows this member whichever pane has focus, until it leaves the tab or the
-// tab's focus moves to a pane that isn't a Hub float. An empty ID follows the focus again.
+// tab's focus moves to a pane that isn't a passing float. An empty ID follows the focus again.
 func (f *follower) pin(block string) {
 	f.mu.Lock()
 	f.pinned, f.pinFocus = block, f.model.window(f.window).focused
@@ -269,13 +269,13 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
 		f.focusKept = ""
 	}
-	if f.hubFloat(f.pinFocus) {
+	if f.passingFloat(f.pinFocus) {
 		f.pinFocus = f.focusKept // the focus going back there keeps the pin
 	}
 	pinned, pinFocus := f.pinned, f.pinFocus
 	f.mu.Unlock()
-	// Focus on a Hub float, such as one the sidecar toggled, doesn't move the details.
-	float := f.hubFloat(f.tab.focused)
+	// Focus on a float that the sidecar opened doesn't move the details.
+	float := f.passingFloat(f.tab.focused)
 	if !float {
 		f.focusKept = f.tab.focused
 	}
@@ -335,15 +335,16 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	}
 }
 
-// hubFloat is whether the pane is a Hub run's that isn't docked, as far as is known.
-func (f *follower) hubFloat(block string) bool {
+// passingFloat is whether the pane is a question's float, or a Hub run's that isn't docked,
+// as far as is known. The user only passes through it.
+func (f *follower) passingFloat(block string) bool {
 	label := ""
 	if i := slices.IndexFunc(f.tab.panes, func(p paneInfo) bool { return p.block == block }); i >= 0 {
 		label = f.tab.panes[i].label
 	} else if i := slices.IndexFunc(f.tab.agents, func(p wire.AgentPane) bool { return p.BlockID == block }); i >= 0 {
 		label = f.tab.agents[i].Label
 	}
-	return agent.IsHub(label) && !f.places[block].docked
+	return strings.HasPrefix(label, questionFormPrefix) || agent.IsHub(label) && !f.places[block].docked
 }
 
 // readTalk reads the tab's conversation when it may have changed, which a change of any

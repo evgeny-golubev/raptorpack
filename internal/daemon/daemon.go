@@ -98,11 +98,13 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 
 	woken, pondWoken, resumeWoken := make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
 	var conversation *talk
+	var asked *questions
 	m := newModel(version, log, func() {
 		wake(woken)
 		wake(pondWoken)
 		wake(resumeWoken)
 		conversation.tell()
+		asked.focusChanged()
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
 	m.showed = func() { conversation.look(m.seen()) }
@@ -125,7 +127,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
-	asked := newQuestions(from.adapters, m.status)
+	asked = newQuestions(from.adapters, m.status)
+	asked.auto = newAutopilot(current, ui, log)
 	asked.handle(s, conversation, scheduled.asAgent)
 	asked.handleAsk(s, hubs, scheduled.asAgent)
 	texts.toolRan = asked.toolRan
@@ -228,6 +231,16 @@ func (s *settings) cached() config.Config {
 		return s.load()
 	}
 	return current
+}
+
+// autopilot fails while the file has an error, though its other settings stay as before.
+func (s *settings) autopilot() (config.Autopilot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != "" {
+		return config.Autopilot{}, errors.New(s.failure)
+	}
+	return s.current.Autopilot, nil
 }
 
 func (s *settings) setAutoShow(on bool) error {
