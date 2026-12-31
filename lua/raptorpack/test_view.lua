@@ -645,6 +645,21 @@ function tests.member_rows()
 	has(rows, "needs you", "asked is needs you")
 end
 
+function tests.autopilot_in_members()
+	local env = load("autopilot")
+	for _, cols in ipairs({ 40, 24 }) do
+		env.data.members[1].asked, env.data.members[1].used = nil, nil
+		for _, row in ipairs(view.rows(env, cols, {})) do
+			if row.agent then
+				local at = text(row):find("AUTO", 1, true)
+				equal(at ~= nil, row.agent == "block:1", row.agent .. "'s mark at " .. cols)
+			end
+		end
+		env.data.members[1].asked, env.data.members[1].used = 2, 43
+		has(view.rows(env, cols, {}), "AUTO ?2 43%")
+	end
+end
+
 function tests.states()
 	for _, case in ipairs({
 		{ "blocked", "● needs you", "red" },

@@ -368,11 +368,11 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 14
 
-- [ ] `A` switches Autopilot for the selected agent, and says why not for one that isn't Claude
-- [ ] `AUTO` on the agent box and the MEMBERS row while it's on, in a colour of its own
-- [ ] under the question: `autopilot · Red in 8s`, counted down each second from the snapshot's end time; without a clock nothing
-- [ ] write tests for the key, the marks, the countdown and its end, and the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] `A` switches Autopilot for the selected agent, and says why not for one that isn't Claude
+- [x] `AUTO` on the agent box and the MEMBERS row while it's on, in a colour of its own
+- [x] under the question: `autopilot · Red in 8s`, counted down each second from the snapshot's end time; without a clock nothing
+- [x] write tests for the key, the marks, the countdown and its end, and the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 16: Autopilot on the Dashboard
 

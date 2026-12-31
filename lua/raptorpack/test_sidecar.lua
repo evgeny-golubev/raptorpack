@@ -1514,6 +1514,91 @@ function tests.ask_that_ends_clears_the_selection()
 	equal(argvs(), "select --sidecar side --agent block:2|focus --agent block:2", "Enter goes to the pane again")
 end
 
+--- A ready sidecar showing the fixture autopilot: claude-1 is selected, with
+--- 8 seconds left on the clock of its question.
+local function autopilot_ready()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(read_fixture("autopilot")).data
+	end)
+	poll()
+	draw(b)
+	return b
+end
+
+function tests.autopilot_key_switches_the_selected_agent()
+	local b = autopilot_ready()
+	has(draw(b), "? help · ↑↓ select · Enter go · A auto", "the footer")
+	press(b, "A")
+	run()
+	equal(argvs(), "question autopilot toggle --agent block:1", "the shown agent")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	equal(b.cache.toast, nil, "nothing to say")
+	press(b, "down")
+	has(draw(b), "? help · Enter answer · A auto", "the question's footer")
+	press(b, "down")
+	run()
+	equal(b.cache.picked, "block:2", "codex-1 is picked")
+	equal(draw(b):find("A auto", 1, true), nil, "no key for codex")
+	st.started = {}
+	local reason = "only Claude can be on Autopilot, and this agent is codex"
+	st.result = { ok = false, code = 1, stderr = "raptorpack question autopilot: " .. reason .. "\n" }
+	press(b, "A")
+	run()
+	equal(argvs(), "question autopilot toggle --agent block:2", "the picked one, before its snapshot")
+	equal(b.cache.toast.text, reason, "why not")
+	has(draw(b), "! only Claude can be on Autopilot", "readable in a narrow sidecar")
+end
+
+function tests.autopilot_key_without_agents_or_on_a_page()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = { tab = "demo" }
+	end)
+	poll()
+	press(b, "A")
+	b = autopilot_ready()
+	press(b, "?")
+	has((draw(b, 60)), "Esc close", "the help")
+	press(b, "A")
+	run()
+	equal(#st.started, 0, "no CLI call")
+end
+
+function tests.autopilot_counts_down_each_second()
+	local b = autopilot_ready()
+	local golden_clock = clock
+	local function after(seconds)
+		clock = tostring(golden_clock + seconds)
+		local redraws = b.redraws
+		st.ticker.fn()
+		equal(b.redraws, redraws + 1, "a redraw after " .. seconds .. " s")
+		return draw(b, 60)
+	end
+	local ok, err = pcall(function()
+		st.height = 40
+		has(draw(b, 60), "autopilot · Yes; Skip them in 8s", "at first")
+		equal(st.ticker.delay, 1, "once a second")
+		has(after(1), "Skip them in 7s", "a second later")
+		has(after(8), "Skip them now", "at its end")
+		has(after(10), "Skip them now", "until the answer went out")
+		publish(12, 102, function(env)
+			env.data = real.json.decode(read_fixture("autopilot")).data
+			env.data.ask = nil
+		end)
+		poll()
+		equal(draw(b, 60):find("autopilot ·", 1, true), nil, "answered")
+		local redraws = b.redraws
+		st.ticker.fn()
+		equal(st.ticker.stopped, true, "the ticker stops")
+		equal(b.redraws, redraws, "no more redraws")
+	end)
+	clock = golden_clock
+	assert(ok, err)
+	b = ask_ready()
+	equal(st.ticker, nil, "a question without a clock starts no ticker")
+end
+
 local hub_runs = read_fixture("hub_runs")
 local hub_order = { "codex-running01", "claude-done0001", "agy-failed0001" }
 

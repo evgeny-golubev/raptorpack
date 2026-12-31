@@ -165,7 +165,16 @@ function M.box(data, cols, now, folded, focus)
 	if model == "" then
 		model = name
 	end
-	f.section(out, cols, accent, model .. " · main", { theme.badge(theme.state(m), m.agent, m.asks) }, function(n)
+	local title = model .. " · main"
+	local right = { theme.badge(theme.state(m), m.agent, m.asks) }
+	if data.autopilot then
+		right = { theme.auto, { " " }, right[1] }
+		-- A narrow heading drops what doesn't fit: the state goes first.
+		if cols < f.box_min and f.width({ { "▾ " .. title .. " " } }) + f.width(right) > cols then
+			right = { theme.auto }
+		end
+	end
+	f.section(out, cols, accent, title, right, function(n)
 		local rows = {}
 		local reading = tonumber(data.reading)
 		if reading then

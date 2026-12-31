@@ -241,12 +241,22 @@ function M.ask_of(data)
 	end
 end
 
---- The held question first, then requests the agent left to the user
---- (talk.held), then questions waiting for an answer (plans to approve among
+--- What Autopilot answers to `ask` and when, or nil while its clock doesn't run.
+function M.countdown(ask, now)
+	local ends = tonumber(ask.ends)
+	if not ends then
+		return nil
+	end
+	local left = ends - now
+	return "autopilot · " .. f.one_line(ask.answer) .. (left > 0 and " in " .. f.span(left) or " now")
+end
+
+--- The held question first, with Autopilot's countdown under it, then requests
+--- the agent left to the user (talk.held), then questions waiting for an answer (plans to approve among
 --- them), then the open tasks, each wrapped and shown whole. The question's
 --- rows have row.ask = its id, a held request's row.held = its number; those
 --- of request `selected` or question `selected_ask` are reversed.
-function M.open(data, cols, folded, focus, held, selected, selected_ask)
+function M.open(data, cols, folded, focus, held, selected, selected_ask, now)
 	data = data or {}
 	local items = {}
 	local function add(mark, text)
@@ -258,7 +268,7 @@ function M.open(data, cols, folded, focus, held, selected, selected_ask)
 	if ask then
 		local more = (tonumber(ask.count) or 1) - 1
 		add({ "?", c.yellow }, ask.text .. (more > 0 and " +" .. more or ""))
-		items[1].ask = ask.id
+		items[1].ask, items[1].countdown = ask.id, M.countdown(ask, now)
 	end
 	for _, h in ipairs(held or {}) do
 		items[#items + 1] = { { "?", c.yellow }, h, h.request }
@@ -290,6 +300,11 @@ function M.open(data, cols, folded, focus, held, selected, selected_ask)
 				if request and request == selected or item.ask and item.ask == selected_ask then
 					row[#row][2] = { reverse = true }
 				end
+				body[#body + 1] = row
+				from[#body] = item
+			end
+			for _, row in ipairs(item.countdown and f.wrap(item.countdown, n, { { "  " } }, { { "  " } }) or {}) do
+				row[#row][2] = theme.auto[2]
 				body[#body + 1] = row
 				from[#body] = item
 			end

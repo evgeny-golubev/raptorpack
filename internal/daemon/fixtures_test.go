@@ -86,7 +86,8 @@ func TestSnapFixtures(t *testing.T) {
 	// In order, for fixed seqs, the handmade ones first so theirs stay.
 	order := slices.Concat(slices.Sorted(maps.Keys(handmade)), slices.Sorted(maps.Keys(built)), slices.Sorted(maps.Keys(later)))
 	all["question"] = questionHeld(t)
-	order = append(order, "question")
+	all["autopilot"] = questionOnAutopilot(t)
+	order = append(order, "question", "autopilot")
 	for _, name := range order {
 		data, err := json.Marshal(all[name])
 		uiMust(t, err)
@@ -178,6 +179,12 @@ func TestSnapFixtures(t *testing.T) {
 	_, s, _ = readSnap(filepath.Join(dir, "question.json"))
 	if s.Ask == nil || s.Ask.Text != "Keep the CSV format?" || s.Ask.Count != 2 || len(s.Questions) != 1 {
 		t.Errorf("question has the ask %+v and the questions %q", s.Ask, s.Questions)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "autopilot.json"))
+	if !s.Autopilot || len(s.Members) != 2 || !s.Members[0].Autopilot || s.Members[1].Autopilot ||
+		s.Ask == nil || s.Ask.Ends != goldenClock+8 || s.Ask.Answer != "Yes; Skip them" {
+		t.Errorf("autopilot has the ask %+v and the members %+v", s.Ask, s.Members)
 	}
 
 	board := dashboardFixture(t)
@@ -427,6 +434,16 @@ func questionHeld(t *testing.T) sessiontab.Snapshot {
 	s := openItems(t)
 	texts := []string{"Keep the CSV format?", "Import the archived rows too?"}
 	s.SetAsk(sessiontab.NewAsk("0123456789abcdef0123456789abcdef", texts), texts)
+	return s
+}
+
+// questionOnAutopilot is questionHeld with 8 seconds left on Autopilot's clock, next to
+// an agent that can't be on it.
+func questionOnAutopilot(t *testing.T) sessiontab.Snapshot {
+	s := questionHeld(t)
+	s.Ask.SetClock(time.Unix(goldenClock+8, 0), "Yes; Skip them")
+	s.Autopilot, s.Members[0].Autopilot = true, true
+	s.Members = append(s.Members, sessiontab.Member{Block: "block:2", Agent: agent.Codex, Model: "GPT 5.5", State: rex.PaneIdle, Title: "Review the parser", Name: "codex-1"})
 	return s
 }
 

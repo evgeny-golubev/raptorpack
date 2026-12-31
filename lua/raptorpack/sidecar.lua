@@ -395,7 +395,7 @@ local timeouts = {
 }
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
---- shows as the toast, then calls done(ok) if given. Calls run one after
+--- shows as the toast, then calls done(ok, err) if given. Calls run one after
 --- another in the order made, so the last select wins.
 function M.run_cli(self, list, done)
 	local queue = self.cache.queue or {}
@@ -421,7 +421,7 @@ function M.run_cli(self, list, done)
 						snap.toast(self, err)
 					end
 					if item.done then
-						item.done(ok)
+						item.done(ok, err)
 					end
 				end
 			end)
@@ -613,6 +613,21 @@ local function stop_member(self, r)
 	end
 end
 
+--- Switches Autopilot of the selected agent; the mark changes with the next
+--- snapshot.
+local function switch_autopilot(self)
+	local m = target(self)
+	if not m then
+		return
+	end
+	run_cli(self, { { "question", "autopilot", "toggle", "--agent", m.block } }, function(ok, err)
+		if not ok then
+			-- The command's name would leave no room for the reason.
+			snap.toast(self, (err:gsub("^raptorpack question autopilot: ", "")))
+		end
+	end)
+end
+
 local function focus_index(self)
 	return index_of(self.cache.boxes or {}, self.cache.focus)
 end
@@ -796,6 +811,7 @@ local session_keys = {
 	e = function(self)
 		press_routine(self, "e")
 	end,
+	A = switch_autopilot,
 }
 
 -- Keys the sidecar keeps on every tab, as they scroll it.
@@ -821,11 +837,15 @@ local function footer_keys(self)
 		keys[#keys + 1] = run.state == "running" and "x stop" or nil
 		return keys
 	elseif self.cache.ask then
-		return { "Enter answer" }
+		return { "Enter answer", "A auto" }
 	elseif self.cache.held then
 		return { "Enter answer", "x cancel" }
 	end
 	local keys = { "[ ] box", "z fold" }
+	local m = target(self)
+	if m and m.agent == "claude" then
+		table.insert(keys, 1, "A auto")
+	end
 	if member_run(self) then
 		return format.concat({ "↑↓ select", "Enter show or hide", "x stop" }, keys)
 	end
@@ -920,6 +940,7 @@ local bindable = {
 	{ "space", "Switch Selected On or Off" },
 	{ "r", "Run Routine or Refresh Tasks" },
 	{ "e", "Edit Routine or Prompt" },
+	{ "A", "Switch Autopilot" },
 	{ "+", "Add Routine or Prompt" },
 	{ "[", "Previous Box" },
 	{ "]", "Next Box" },
@@ -938,10 +959,11 @@ local bindable = {
 }
 
 --- True while the shown turn (`turn.at` without `ms`), one of its
---- subagents or a Hub run it opened (`external`) runs.
+--- subagents, a Hub run it opened (`external`) or Autopilot's clock runs.
 function M.running(data, now)
 	local turn = type(data.turn) == "table" and data.turn or {}
-	if tonumber(turn.at) and turn.ms == nil then
+	local ask = agents_open.ask_of(data)
+	if tonumber(turn.at) and turn.ms == nil or ask and ask.ends then
 		return true
 	end
 	for _, a in ipairs(type(data.agents) == "table" and data.agents or {}) do

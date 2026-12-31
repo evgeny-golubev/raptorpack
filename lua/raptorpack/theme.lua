@@ -39,6 +39,9 @@ function M.state(agent)
 	return M.looks[agent.state] and agent.state or "idle"
 end
 
+--- The mark of an agent on Autopilot.
+M.auto = { "AUTO", { fg = 207 } }
+
 --- A routine's last result in the ROUTINES box; `mark` stands for `label` in a
 --- narrow row, and a blocked run's is that of AGENTS.
 M.routines = {

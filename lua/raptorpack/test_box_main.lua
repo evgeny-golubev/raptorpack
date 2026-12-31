@@ -79,7 +79,7 @@ end
 local tests = {}
 
 function tests.goldens()
-	for _, name in ipairs({ "claude_session", "codex_limits", "long_names" }) do
+	for _, name in ipairs({ "claude_session", "codex_limits", "long_names", "autopilot" }) do
 		local data = load(name)
 		for _, cols in ipairs({ 40, 24 }) do
 			local rows = box.box(data, cols, now, {})
@@ -155,6 +155,22 @@ function tests.asks()
 	has(rows, "asks you", false)
 end
 
+function tests.autopilot()
+	local data = load("autopilot")
+	local rows = box.box(data, 40, now, {})
+	has(rows, "AUTO ● needs you", true)
+	equal(colour(rows, "AUTO"), theme.auto[2].fg, "its colour")
+	data.members[1].state = "idle"
+	rows = box.box(data, 24, now, {})
+	has(rows, "AUTO", true)
+	has(rows, "○ idle", false)
+	has(box.box(data, 30, now, {}), "AUTO ○ idle", true)
+	has(box.box(data, 24, now, { main = true }), "AUTO", true)
+	data.autopilot = nil
+	has(box.box(data, 40, now, {}), "AUTO", false)
+	has(box.box(data, 24, now, {}), "○ idle", true)
+end
+
 function tests.folded()
 	local rows = box.box(load("codex_limits"), 40, now, { main = true })
 	equal(#rows, 2, "blank row and title")
@@ -201,7 +217,7 @@ function tests.nothing_yet()
 end
 
 function tests.fits_any_width()
-	for _, name in ipairs({ "claude_session", "codex_limits", "long_names", "error_reading", "big" }) do
+	for _, name in ipairs({ "claude_session", "codex_limits", "long_names", "error_reading", "big", "autopilot" }) do
 		local data = load(name)
 		for cols = 1, 60 do
 			fits(box.box(data, cols, now, {}), cols, name)

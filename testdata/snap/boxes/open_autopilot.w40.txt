@@ -1,0 +1,9 @@
+
+╭ OPEN ───────────────────────────── 4 ╮
+│ ? Keep the CSV format? +1            │
+│   autopilot · Yes; Skip them in 8s   │
+│ ? Plan awaiting approval: Import the │
+│   rows                               │
+│ ▸ Read the old importer              │
+│ ○ Write the new parser               │
+╰──────────────────────────────────────╯

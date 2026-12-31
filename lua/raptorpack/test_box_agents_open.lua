@@ -111,7 +111,7 @@ local draw = {
 		return box.agents(data, cols, now, theme.of("claude").agent, folded)
 	end,
 	open = function(data, cols, folded)
-		return box.open(data, cols, folded, nil, shown_held(data))
+		return box.open(data, cols, folded, nil, shown_held(data), nil, nil, now)
 	end,
 }
 
@@ -121,8 +121,10 @@ function tests.goldens()
 	if update then
 		rex.exec({ "/bin/mkdir", "-p", snap_dir .. "boxes" })
 	end
-	local drawn =
-		{ agents = { "claude_session", "big" }, open = { "claude_session", "open_items", "chat_talk", "question" } }
+	local drawn = {
+		agents = { "claude_session", "big" },
+		open = { "claude_session", "open_items", "chat_talk", "question", "autopilot" },
+	}
 	for which, names in pairs(drawn) do
 		for _, name in ipairs(names) do
 			local data = load(name)
@@ -236,7 +238,7 @@ function tests.focus_reverses_the_title()
 end
 
 function tests.fits_any_width()
-	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs", "question" }) do
+	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs", "question", "autopilot" }) do
 		local data = load(name)
 		for cols = 1, 60 do
 			fits(draw.agents(data, cols), cols, "agents of " .. name)
@@ -305,6 +307,34 @@ function tests.ask_wraps_whole()
 		marked = marked + (row.ask == "q1" and 1 or 0)
 	end
 	equal(marked, 3, "each of its rows has its id")
+end
+
+function tests.countdown_under_the_question()
+	local ask = { id = "q1", text = "Which color?", count = 1, answer = "Red" }
+	local function open(ends, cols)
+		ask.ends = ends
+		return box.open({ ask = ask, questions = { "Ship it?" } }, cols or 40, nil, nil, nil, nil, "q1", now)
+	end
+	for ends, want in pairs({
+		[now + 125] = "autopilot · Red in 2m05s",
+		[now + 8] = "autopilot · Red in 8s",
+		[now + 1] = "autopilot · Red in 1s",
+		[now] = "autopilot · Red now",
+		[now - 5] = "autopilot · Red now",
+	}) do
+		local rows = open(ends)
+		has({ rows[4] }, "│   " .. want .. " ")
+		equal(rows[4].ask, "q1", "a click on it opens the question too")
+		equal(style(rows, want).fg, theme.auto[2].fg, "its colour")
+		has({ rows[5] }, "? Ship it?")
+	end
+	equal(screen(open(nil)):find("autopilot", 1, true), nil, "no clock")
+	ask.answer = "decides itself"
+	has(open(now + 8), "autopilot · decides itself in 8s")
+	ask.answer = "Keep the old rows; Import the archived ones too"
+	local rows = open(now + 8, 24)
+	fits(rows, 24, "a long answer")
+	has(rows, "archived ones too in\n  8s")
 end
 
 function tests.held_wrap_keeps_the_number()

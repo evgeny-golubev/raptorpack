@@ -1,0 +1,26 @@
+◷ 09:30  app           ⚙
+
+▾ MEMBERS              2
+▸ ● claude-1  ● ne… AUTO
+  ● codex-1  ○ idle
+
+▾ Opus 4.7 · main   AUTO
+Plan the import
+⎇ main
+
+▾ AGENTS
+None in the last day
+
+▾ OPEN                 4
+? Keep the CSV format?
+  +1
+  autopilot · Yes; Skip
+  them in 8s
+? Plan awaiting
+  approval: Import the
+  rows
+▸ Read the old importer
+○ Write the new parser
+
+▾ ROUTINES         + add
+No routines yet

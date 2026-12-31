@@ -123,16 +123,22 @@ local function member_row(m, picked, n)
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
 	local st = { { "  " }, theme.badge(theme.state(m), m.agent, m.asks) }
 	local right = {}
-	local asked = tonumber(m.asked) or 0
-	if asked > 0 then
-		right[#right + 1] = { "?" .. asked, c.yellow }
-	end
-	local used = tonumber(m.used)
-	if used then
+	local function add(span)
 		if #right > 0 then
 			right[#right + 1] = { " " }
 		end
-		right[#right + 1] = { f.percent(used), f.level(used) }
+		right[#right + 1] = span
+	end
+	if m.autopilot then
+		add(theme.auto)
+	end
+	local asked = tonumber(m.asked) or 0
+	if asked > 0 then
+		add({ "?" .. asked, c.yellow })
+	end
+	local used = tonumber(m.used)
+	if used then
+		add({ f.percent(used), f.level(used) })
 	end
 	local room = n - f.width(right) - 1
 	local out = f.concat(row, model, st)
@@ -193,7 +199,7 @@ local function boxes(out, data, m, cols, o)
 	local accent = { fg = th.accent }
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, o.run)
-	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held, o.ask)
+	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held, o.ask, now)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus, { open = o.post })
 	local routines = box_routines.box(data, cols, folded, focus, o.routine)
 	local list = { agents, open, routines, chat }
