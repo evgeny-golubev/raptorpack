@@ -20,6 +20,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -55,6 +56,11 @@ type hubs struct {
 
 	adapters agentFiles
 
+	// readers are those of the interactive runs that were asked for a report, and unread is
+	// the logged failure of each. Only the goroutine of run touches them.
+	readers map[string]runReader
+	unread  map[string]string
+
 	// restored are the Hub panes that were open when the Rex Server before this one
 	// ended, which it can bring back with only a login shell, until restoredBy.
 	instance   string
@@ -70,6 +76,7 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
 		every: hubEvery, pause: deliver.EnterPause, newTab: newTabWait, woken: make(chan struct{}, 1), adapters: adapters,
+		readers: map[string]runReader{}, unread: map[string]string{},
 	}
 }
 
@@ -124,6 +131,7 @@ func (h *hubs) run(ctx context.Context) {
 		if err == nil {
 			err = h.remember()
 		}
+		err = cmp.Or(err, h.readResults(ctx)) // also while a partner can't come back
 		if err == nil && now.Sub(cleaned) >= cleanEvery {
 			if err = h.runs.Clean(ctx, now); err == nil {
 				cleaned = now
@@ -152,24 +160,80 @@ func (h *hubs) run(ctx context.Context) {
 // remember saves how the partners' agents resume, which is known only while they run.
 func (h *hubs) remember() error {
 	open, err := h.runs.Open(h.ctx)
-	now := h.model.status()
 	for _, run := range open {
-		if run.Mode != hub.Partner || run.Instance != now.Rex.InstanceID {
+		if run.Mode != hub.Partner {
 			continue
 		}
-		for _, a := range now.Agents {
-			if a.BlockID != run.Block || a.Agent != string(run.Agent) {
+		found := h.sessionOf(run)
+		if found == nil || found.ID != "" && found.Transcript == "" {
+			continue // without a message in it an agent can't resume it
+		}
+		argv := h.adapters[run.Agent].ResumeArgv(found)
+		if len(argv) == 0 {
+			continue // a session not known for now keeps the saved one
+		}
+		err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, argv)))
+	}
+	return err
+}
+
+// sessionOf is that of the agent in an open run's pane, or nil while it isn't known.
+func (h *hubs) sessionOf(run hub.Run) *agent.Session {
+	now := h.model.status()
+	i := slices.IndexFunc(now.Agents, func(a wire.AgentPane) bool {
+		return run.Instance == now.Rex.InstanceID && a.BlockID == run.Block && a.Agent == string(run.Agent)
+	})
+	if i < 0 {
+		return nil
+	}
+	return h.session(now.Agents[i])
+}
+
+// runReader follows the transcript of a run's agent.
+type runReader struct {
+	path string
+	*transcript.Reader
+}
+
+// readResults saves the result of each turn of the interactive runs that were asked for a
+// report. A new prompt takes back the one before. A run that has ended is read once more,
+// for what came after the last look.
+func (h *hubs) readResults(ctx context.Context) error {
+	open, err := h.runs.Open(ctx)
+	if err != nil {
+		return err
+	}
+	going := map[string]bool{}
+	for _, run := range open {
+		if !run.Reported || run.Mode != hub.Interactive {
+			continue
+		}
+		going[run.ID] = true
+		found := h.sessionOf(run)
+		if found != nil && found.Transcript != "" && found.Transcript != h.readers[run.ID].path {
+			h.readers[run.ID] = runReader{found.Transcript, transcript.NewReader(found.Transcript, string(run.Agent))}
+		}
+	}
+	for id, r := range h.readers {
+		unread := readToEnd(ctx, r.Reader)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		problem := "the result of " + id + " can't be read"
+		noteOnce(h.log, h.unread, problem, unread)
+		if unread == nil && r.State.Turn.Seq != 0 { // a new session has no turn yet
+			set, failed := h.runs.SetResult(ctx, id, r.State.Result())
+			if failed != nil {
+				err = cmp.Or(err, failed)
 				continue
 			}
-			found := h.session(a)
-			if found == nil || found.ID != "" && found.Transcript == "" {
-				continue // without a message in it an agent can't resume it
+			if set {
+				h.talk.tell()
 			}
-			argv := h.adapters[run.Agent].ResumeArgv(found)
-			if len(argv) == 0 {
-				continue // a session not known for now keeps the saved one
-			}
-			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, argv)))
+		}
+		if !going[id] {
+			delete(h.readers, id)
+			delete(h.unread, problem)
 		}
 	}
 	return err
@@ -348,6 +412,7 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 			}
 		}
 	}
+	end.Result = h.runs.ResultOf(run)
 	first, err := h.runs.End(h.ctx, run.ID, end)
 	if err != nil || !first {
 		return err
@@ -581,7 +646,7 @@ func (h *hubs) startIn(id string, tab runTab, who talker, command hub.Command, p
 	run := hub.Run{
 		ID: id, Tab: tab.ID, Opener: opener.ID, OpenerBlock: p.Parent, Agent: kind, Mode: mode, Task: p.Task,
 		Model: p.Model, Args: p.Args, Folder: p.Folder, Instance: tab.server.InstanceID, RexSeen: now, Started: now,
-		Session: tab.session, Window: tab.RexID,
+		Session: tab.session, Window: tab.RexID, Reported: command.Report,
 	}
 	if command.Report {
 		command.Task += "\n\n" + hub.ReportLines

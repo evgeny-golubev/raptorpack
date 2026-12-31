@@ -448,10 +448,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 18
 
-- [ ] step 4 adds `reported` (0 when the run wasn't asked for a report, as all old ones), `result` and `result_text` to `hub_runs` and `routine_runs`
-- [ ] a oneshot's result comes from its answer when it ends; an interactive run's from its transcript after each turn, also when no panel shows it; a routine's from its answer
-- [ ] write tests for: the upgrade of a 2.8 database, each way, a failed run that said `RESULT good` (it stays failed), a run that wasn't asked
-- [ ] run tests - must pass
+- [x] step 4 adds `reported` (0 when the run wasn't asked for a report, as all old ones), `result` and `result_text` to `hub_runs` and `routine_runs`
+- [x] a oneshot's result comes from its answer when it ends; an interactive run's from its transcript after each turn, also when no panel shows it; a routine's from its answer
+- [x] write tests for: the upgrade of a 2.8 database, each way, a failed run that said `RESULT good` (it stays failed), a run that wasn't asked
+- [x] run tests - must pass
 
 ### Task 20: Results in the commands
 

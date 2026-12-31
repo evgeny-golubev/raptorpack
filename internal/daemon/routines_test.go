@@ -18,6 +18,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -521,6 +522,51 @@ func TestRoutineWithANewAgent(t *testing.T) {
 			d.ends(c.name, c.want)
 			if strings.Contains(d.talked(), " say: ") {
 				t.Errorf("said once more: %s", d.talked())
+			}
+		})
+	}
+}
+
+func TestRoutineResult(t *testing.T) {
+	const answer = "All fixed.\n\nRESULT good: Fixed."
+	oneshot := func(status string) func(*routineTrial, routine.Run) {
+		return func(d *routineTrial, run routine.Run) {
+			d.file(d.p.HubAnswer(run.HubRun), answer)
+			d.exits(run.HubRun, status, 0)
+			d.wantStatus(run.HubRun, status)
+		}
+	}
+	answers := func(d *routineTrial, run routine.Run) { d.answers(d.shell, run.Request, answer) }
+	good := transcript.Report{Kind: "good", Text: "Fixed."}
+	for _, c := range []struct {
+		name     string
+		change   func(*routine.Routine)
+		end      func(*routineTrial, routine.Run)
+		state    routine.State
+		reported bool
+		want     transcript.Report
+	}{
+		{"oneshot", func(*routine.Routine) {}, oneshot("done"), routine.Done, true, good},
+		{"failed", func(*routine.Routine) {}, oneshot("failed"), routine.Failed, true, good},
+		{"own command", func(r *routine.Routine) { r.Prompt = "/review" }, oneshot("done"), routine.Done, false, transcript.Report{}},
+		{"interactive", interactive, answers, routine.Done, true, good},
+		{"existing agent", existing, answers, routine.Done, true, good},
+		{"existing agent's own command", func(r *routine.Routine) { existing(r); r.Prompt = "/review" }, answers, routine.Done, false, transcript.Report{}},
+		{"without one", interactive, func(d *routineTrial, run routine.Run) { d.answers(d.shell, run.Request, "All fixed.") },
+			routine.Done, true, transcript.Report{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newRoutineTrial(t)
+			r := d.adds(func(r *routine.Routine) { r.Schedule = ""; c.change(r) })
+			uiMust(t, d.r.start(t.Context(), r.ID))
+			run := d.gets().Runs[0]
+			if run.Reported != c.reported || run.Result != (transcript.Report{}) {
+				t.Errorf("while it runs: %+v", run)
+			}
+			c.end(d, run)
+			eventually(t, "the end", func() bool { d.looks(); return d.gets().Runs[0].State != routine.Running })
+			if run := d.gets().Runs[0]; run.State != c.state || run.Reported != c.reported || run.Result != c.want {
+				t.Errorf("the run is %+v", run)
 			}
 		})
 	}

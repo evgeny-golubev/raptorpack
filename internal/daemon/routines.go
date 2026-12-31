@@ -258,6 +258,7 @@ func (r *routines) launch(start routine.Start) error {
 	if err != nil {
 		return err
 	}
+	run.Reported = command.Report
 	who := talker{Caller: threads.Caller{Author: threads.Raptorpack, Tab: tab.ID, Run: run.ID}, name: one.Name}
 	if one.Reuse {
 		member, err := h.agentIn(tab.Tab, string(one.Agent))
@@ -408,6 +409,9 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 	switch state {
 	case threads.Answered:
 		run.State = routine.Done
+		if run.Reported {
+			run.Result = transcript.ResultOf(run.Answer)
+		}
 	case threads.Failed, threads.Expired:
 		run.State, run.Error = routine.Failed, note
 	case threads.Cancelled:
@@ -448,6 +452,7 @@ func (r *routines) hubEnd(run *routine.Run) (over bool, tab int64, err error) {
 		return false, 0, nil
 	}
 	saved := h.runs.Saved(ended)
+	run.Result = h.runs.ResultOf(ended)
 	if ended.Status == hub.Done {
 		run.State, run.Answer = routine.Done, saved
 		return true, ended.Tab, nil

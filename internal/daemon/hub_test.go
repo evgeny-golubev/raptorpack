@@ -22,6 +22,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -36,6 +37,7 @@ type hubTrial struct {
 	limit  time.Duration // of one call to Rex, for the next serve
 	own    agent.State   // what Codex's files say, under mu
 	saved  string        // the ID of its session, under mu
+	path   string        // its transcript, or empty for one that isn't there, under mu
 	front  rex.Process   // what Rex says of a partner's pane
 }
 
@@ -82,7 +84,7 @@ func (a hubAgents) Session(_ context.Context, p agent.Pane) (*agent.Session, err
 	if want := (agent.Pane{Identity: agent.Identity{Kind: agent.Codex, PID: 201, Started: 2010}, Folder: hubFolder, Title: "its title"}); p != want {
 		return nil, fmt.Errorf("asked for %+v", p)
 	}
-	return &agent.Session{State: a.d.own, ID: a.d.saved, Transcript: "/t.jsonl"}, nil
+	return &agent.Session{State: a.d.own, ID: a.d.saved, Transcript: cmp.Or(a.d.path, "/t.jsonl")}, nil
 }
 
 func (a hubAgents) ResumeArgv(s *agent.Session) []string {
@@ -422,6 +424,155 @@ func TestHubAsksForAReport(t *testing.T) {
 	}
 	if posts := d.reads(d.shell, wire.TalkRead{}); !strings.Contains(posts, "fix it") || strings.Contains(posts, "RESULT") {
 		t.Errorf("the conversation has\n%s", posts)
+	}
+}
+
+func (d *hubTrial) wantResult(id, kind, text string) {
+	d.t.Helper()
+	want := transcript.Report{Kind: kind, Text: text}
+	eventually(d.t, fmt.Sprintf("the result %+v", want), func() bool {
+		saved, err := d.h.runs.Get(d.t.Context(), id)
+		uiMust(d.t, err)
+		return saved.Result == want
+	})
+}
+
+func TestHubResultOfAOneshot(t *testing.T) {
+	d := newHubTrial(t)
+	for _, c := range []struct {
+		name, answer, status string
+		noReport             bool
+		kind, text           string
+	}{
+		{"good", "Done.\n\nRESULT good: Fixed.\n", "done", false, "good", "Fixed."},
+		{"without one", "Done.\n", "done", false, "", ""},
+		{"failed", "RESULT good: Fixed.\n", "failed", false, "good", "Fixed."},
+		{"out of time", "RESULT good: Fixed.\n", "timeout", false, "good", "Fixed."},
+		{"not asked", "RESULT good: Fixed.\n", "done", true, "", ""},
+	} {
+		run := d.starts(wire.HubStart{Agent: "codex", Task: "x", NoReport: c.noReport})
+		d.file(d.p.HubAnswer(run.ID), c.answer)
+		d.exits(run.ID, c.status, 0)
+		eventually(t, c.name, func() bool {
+			saved, err := d.h.runs.Get(t.Context(), run.ID)
+			uiMust(t, err)
+			if saved.Status == hub.Running {
+				return false
+			}
+			// Saved with the end, so that no panel shows the run without it.
+			if want := (transcript.Report{Kind: c.kind, Text: c.text}); string(saved.Status) != c.status || saved.Reported == c.noReport || saved.Result != want {
+				t.Errorf("%s: the run is %+v", c.name, saved)
+			}
+			return true
+		})
+	}
+}
+
+// codexTurn is a turn in Codex's transcript, without its end when the answer is empty.
+func codexTurn(answer string) string {
+	const item = `{"timestamp":"2026-12-02T10:00:00Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":%q,"content":[{"type":"Text","text":%q}]}}}` + "\n"
+	turn := fmt.Sprintf(item, "UserMessage", "go on")
+	if answer != "" {
+		turn += fmt.Sprintf(item, "AgentMessage", answer) +
+			`{"timestamp":"2026-12-02T10:00:02Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":2000}}` + "\n"
+	}
+	return turn
+}
+
+// interactive starts Codex with a transcript that has this text.
+func (d *hubTrial) interactive(p wire.HubStart, text string) (id string, write func(string)) {
+	d.t.Helper()
+	path := filepath.Join(d.t.TempDir(), "codex.jsonl")
+	write = func(more string) {
+		d.t.Helper()
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		uiMust(d.t, err)
+		_, err = file.WriteString(more)
+		uiMust(d.t, errors.Join(err, file.Close()))
+	}
+	write(text)
+	d.mu.Lock()
+	d.path = path
+	d.mu.Unlock()
+	p.Agent, p.Task, p.Mode = "codex", "x", "interactive"
+	run := d.starts(p)
+	d.agentIn(run.BlockID, "working")
+	return run.ID, write
+}
+
+func TestHubResultOfEachTurn(t *testing.T) {
+	d := newHubTrial(t)
+	id, write := d.interactive(wire.HubStart{}, codexTurn("Done.\n\nRESULT bad: It's broken."))
+	d.wantResult(id, "bad", "It's broken.")
+	write(codexTurn("RESULT good: Fixed."))
+	d.wantResult(id, "good", "Fixed.")
+	write(codexTurn("You're welcome."))
+	d.wantResult(id, "", "")
+	write(codexTurn("RESULT good: Fixed again."))
+	d.wantResult(id, "good", "Fixed again.")
+	write(codexTurn(""))
+	d.wantResult(id, "", "")
+	write(codexTurn("RESULT neutral: Nothing to do."))
+	d.wantResult(id, "neutral", "Nothing to do.")
+
+	d.end() // a new daemon reads the transcript again
+	d.stop()
+	write(codexTurn("RESULT good: Meanwhile."))
+	d.start()
+	d.serve()
+	d.wantResult(id, "good", "Meanwhile.")
+
+	d.mu.Lock()
+	d.path = "" // as after /clear
+	d.mu.Unlock()
+	d.looked()
+	d.wantResult(id, "good", "Meanwhile.")
+}
+
+func TestHubResultAtTheEnd(t *testing.T) {
+	for _, status := range []string{"done", "failed"} {
+		d := newHubTrial(t)
+		id, write := d.interactive(wire.HubStart{}, codexTurn("RESULT bad: It's broken."))
+		d.wantResult(id, "bad", "It's broken.")
+		d.h.mu.Lock() // so that the next look finds the turn and the end together
+		write(codexTurn("RESULT good: Fixed."))
+		d.exits(id, status, 0)
+		d.h.mu.Unlock()
+		d.wantStatus(id, status)
+		d.wantResult(id, "good", "Fixed.")
+		d.end()
+		if len(d.h.readers) != 0 {
+			t.Errorf("%s: still reads %+v", status, d.h.readers)
+		}
+	}
+}
+
+func TestHubResultNotAsked(t *testing.T) {
+	d := newHubTrial(t)
+	id, _ := d.interactive(wire.HubStart{NoReport: true}, codexTurn("RESULT good: Fixed."))
+	d.looked()
+	d.wantResult(id, "", "")
+	d.end()
+	if saved, err := d.h.runs.Get(t.Context(), id); err != nil || saved.Reported || len(d.h.readers) != 0 {
+		t.Errorf("the run is %+v, %v, and %d transcripts are read", saved, err, len(d.h.readers))
+	}
+}
+
+func TestHubResultUnreadable(t *testing.T) {
+	d := newHubTrial(t)
+	id, _ := d.interactive(wire.HubStart{}, codexTurn("RESULT good: Fixed."))
+	d.wantResult(id, "good", "Fixed.")
+	d.mu.Lock()
+	path := d.path
+	d.mu.Unlock()
+	uiMust(t, os.Remove(path), os.Mkdir(path, 0o700))
+	d.looked()
+	d.exits(id, "done", 0)
+	d.wantStatus(id, "done")
+	d.wantResult(id, "good", "Fixed.")
+	d.end()
+	if err := d.h.readResults(t.Context()); err != nil || len(d.h.readers) != 0 || len(d.h.unread) != 0 {
+		t.Errorf("got %v, and still reads %+v", err, d.h.readers)
 	}
 }
 
