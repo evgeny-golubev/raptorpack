@@ -110,8 +110,8 @@ function M.notices(cols, banner, toast, err)
 end
 
 --- A MEMBERS row of n cells: the model goes first when it gets narrow,
---- then the title in the gap, or what the agent reports in its place. The mark
---- of a result takes that of done or idle. A ↗ marks one that runs in Hub.
+--- then the title in the gap, or what the agent reports in its place. A ↗
+--- marks one that runs in Hub.
 local function member_row(m, picked, n)
 	local accent = { fg = theme.of(m.agent).accent }
 	local name = plain(m.name or m.agent or "")
@@ -122,12 +122,8 @@ local function member_row(m, picked, n)
 		{ m.hub and " ↗" or "", accent },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
-	local state = theme.state(m)
-	local st = { { "  " }, theme.badge(state, m.agent, m.asks) }
-	local said, mark = f.report(m)
-	if mark and not m.asks and (state == "done" or state == "idle") then
-		st = { { "  " }, mark, { " " .. theme.looks[state].label, theme.looks[state].colour } }
-	end
+	local st = f.concat({ { "  " } }, theme.result_badge(theme.state(m), m))
+	local said = f.report(m)
 	local right = {}
 	local function add(span)
 		if #right > 0 then

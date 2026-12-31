@@ -53,15 +53,9 @@ local function title(r)
 	return about and name .. " · " .. about or name
 end
 
---- The right end of a card's title, w cells wide with `left` before it. The
---- mark of a result takes that of done or idle.
+--- The right end of a card's title, w cells wide with `left` before it.
 local function badge(r, now, w, left)
-	local out = { theme.badge(r.state, r.agent, r.asks) }
-	local _, mark = f.report(r)
-	if mark and not r.asks and (r.state == "done" or r.state == "idle") then
-		local look = theme.looks[r.state]
-		out = { mark, { " " .. look.label, look.colour } }
-	end
+	local out = theme.result_badge(r.state, r)
 	if (r.asked or 0) > 0 then
 		out[#out + 1] = { " ?" .. r.asked, c.yellow }
 	end

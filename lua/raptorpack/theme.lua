@@ -1,6 +1,7 @@
 -- Accent, agent and clock colours per agent kind, from v3's agents/*.lua, and
 -- the look of each agent state, for the sidecar and the Dashboard.
-local c = require("extensions.raptorpack.format").colours
+local f = require("extensions.raptorpack.format")
+local c = f.colours
 
 local M = {}
 
@@ -62,6 +63,17 @@ function M.badge(state, kind, asks)
 	end
 	local look = M.looks[state]
 	return { look.dot .. " " .. look.label, state == "working" and { fg = M.of(kind).accent } or look.colour }
+end
+
+--- The badge of agent `r` in `state`, as spans. The mark of a result takes that
+--- of done or idle, unless the agent asks the user something.
+function M.result_badge(state, r)
+	local _, mark = f.report(r)
+	if mark and not r.asks and (state == "done" or state == "idle") then
+		local look = M.looks[state]
+		return { mark, { " " .. look.label, look.colour } }
+	end
+	return { M.badge(state, r.agent, r.asks) }
 end
 
 return M

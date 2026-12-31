@@ -53,7 +53,7 @@ local function external_row(r, now)
 		or live and (r.blocked and { "?", c.red } or judged or { "●", colour })
 		or r.state == "done" and (judged or { "✓", c.mint })
 		or { "■", c.dim }
-	local task = f.plain(r.task):gsub("%s+", " ")
+	local task = f.one_line(r.task)
 	local place = r.docked and "docked"
 		or not r.open and "float closed"
 		or r.minimized and "float minimized"
