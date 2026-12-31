@@ -399,6 +399,12 @@ func TestShowQuestion(t *testing.T) {
 		if one := got.Questions[0]; one.Text != "Which colour? " || one.Options[0] != (wire.QuestionOption{Label: "Red (Recommended)", Description: "warm"}) {
 			t.Errorf("shown %+v", one)
 		}
+		q.held[claude(2)] = &question{id: "free", texts: []wire.Question{{Text: "Why?"}}, state: wire.QuestionOpen}
+		got, err = q.show("free")
+		uiMust(t, err)
+		if raw, err := json.Marshal(got); err != nil || !strings.Contains(string(raw), `"options":[]`) {
+			t.Errorf("without options: %s, %v", raw, err)
+		}
 		answers, err := answersTo(asksColour, []wire.QuestionPick{{Options: []int{1}}})
 		uiMust(t, err)
 		if want := map[string]string{"Which\x1b[31m colour?\n": "Red\x1b[0m (Recommended)"}; !maps.Equal(answers, want) {

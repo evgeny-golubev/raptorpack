@@ -298,7 +298,7 @@ func (q *questions) show(id string) (wire.QuestionShown, error) {
 	}
 	for _, text := range one.texts {
 		text.Header, text.Text = ui.Clean(text.Header), ui.Clean(text.Text)
-		text.Options = slices.Clone(text.Options)
+		text.Options = append([]wire.QuestionOption{}, text.Options...) // never null, which the float can't read
 		for i, o := range text.Options {
 			text.Options[i] = wire.QuestionOption{Label: ui.Clean(o.Label), Description: ui.Clean(o.Description)}
 		}
