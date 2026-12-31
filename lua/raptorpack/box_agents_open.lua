@@ -233,17 +233,32 @@ local function one_row_name(s, n)
 	return (s:gsub(" ", "\194\160"))
 end
 
---- Requests the agent left to the user (talk.held), then questions waiting
---- for an answer (plans to approve among them), then the open tasks, each
---- wrapped and shown whole. A held request's rows have row.held = its
---- number; those of request `selected` are reversed.
-function M.open(data, cols, folded, focus, held, selected)
+--- The held question of the shown agent, which the user can answer here, or nil.
+function M.ask_of(data)
+	local ask = data and data.ask
+	if type(ask) == "table" and type(ask.id) == "string" and f.plain(ask.text) ~= "" then
+		return ask
+	end
+end
+
+--- The held question first, then requests the agent left to the user
+--- (talk.held), then questions waiting for an answer (plans to approve among
+--- them), then the open tasks, each wrapped and shown whole. The question's
+--- rows have row.ask = its id, a held request's row.held = its number; those
+--- of request `selected` or question `selected_ask` are reversed.
+function M.open(data, cols, folded, focus, held, selected, selected_ask)
 	data = data or {}
 	local items = {}
 	local function add(mark, text)
 		if f.plain(text) ~= "" then
 			items[#items + 1] = { mark, text }
 		end
+	end
+	local ask = M.ask_of(data)
+	if ask then
+		local more = (tonumber(ask.count) or 1) - 1
+		add({ "?", c.yellow }, ask.text .. (more > 0 and " +" .. more or ""))
+		items[1].ask = ask.id
 	end
 	for _, h in ipairs(held or {}) do
 		items[#items + 1] = { { "?", c.yellow }, h, h.request }
@@ -257,7 +272,7 @@ function M.open(data, cols, folded, focus, held, selected)
 	if #items == 0 then
 		return {}
 	end
-	local out, ids = {}, {}
+	local out, from = {}, {}
 	f.section(out, cols, gold, "OPEN", { { tostring(#items) } }, function(n)
 		local body = {}
 		for _, item in ipairs(items) do
@@ -272,19 +287,19 @@ function M.open(data, cols, folded, focus, held, selected)
 				)
 			end
 			for _, row in ipairs(f.wrap(text, n, { item[1], { " " } }, { { "  " } })) do
-				if request and request == selected then
+				if request and request == selected or item.ask and item.ask == selected_ask then
 					row[#row][2] = { reverse = true }
 				end
 				body[#body + 1] = row
-				ids[#body] = request
+				from[#body] = item
 			end
 		end
 		return body
 	end, box("open", folded, focus))
 	-- A blank row and the title come before the body.
-	for k, id in pairs(ids) do
+	for k, item in pairs(from) do
 		if out[k + 2] then
-			out[k + 2].held = id
+			out[k + 2].held, out[k + 2].ask = item[3], item.ask
 		end
 	end
 	return out

@@ -193,7 +193,7 @@ local function boxes(out, data, m, cols, o)
 	local accent = { fg = th.accent }
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, o.run)
-	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held)
+	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held, o.ask)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus, { open = o.post })
 	local routines = box_routines.box(data, cols, folded, focus, o.routine)
 	local list = { agents, open, routines, chat }
@@ -230,14 +230,15 @@ function M.data(env)
 end
 
 --- The rows of envelope `env` (nil before the first snapshot), and the
---- gear's row, if any. A row has the field agent (its member's block), held,
---- run or routine where a click selects that. `o`, all optional:
+--- gear's row, if any. A row has the field agent (its member's block), ask,
+--- held, run or routine where a click selects that. `o`, all optional:
 ---   folded   box ids to true
 ---   focus    the focused box's id
 ---   banner   snap.banner's text
 ---   toast    a text
 ---   no_gear  the tab bar has the gear
 ---   picked   the member just picked, marked until a snapshot selects it
+---   ask      the selected question's id, reversed in OPEN
 ---   held     the selected held request's number, reversed in OPEN
 ---   run      the selected Hub run's id, reversed in AGENTS
 ---   routine  the selected routine's name, reversed in ROUTINES

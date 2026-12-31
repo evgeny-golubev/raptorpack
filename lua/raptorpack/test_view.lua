@@ -321,6 +321,31 @@ function tests.held_selection_is_reversed()
 	equal(reversed(view.rows(env, 40, { held = 6 })), false, "another request")
 end
 
+function tests.ask_selection_is_reversed()
+	local env = load("question")
+	local function ask_row(o)
+		for _, row in ipairs(view.rows(env, 40, o)) do
+			if row.ask then
+				equal(row.ask, env.data.ask.id, "row.ask")
+				return row
+			end
+		end
+		error("no row of the question")
+	end
+	local function reversed(row)
+		for _, span in ipairs(row) do
+			if span[2] and span[2].reverse then
+				return true
+			end
+		end
+		return false
+	end
+	has({ ask_row({}) }, "? Keep the CSV format? +1")
+	equal(reversed(ask_row({})), false, "not selected")
+	equal(reversed(ask_row({ ask = env.data.ask.id })), true, "selected")
+	equal(reversed(ask_row({ ask = "another" })), false, "another question")
+end
+
 local function run_rows(rows)
 	local out = {}
 	for _, row in ipairs(rows) do

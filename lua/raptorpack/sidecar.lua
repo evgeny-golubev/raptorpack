@@ -10,9 +10,10 @@
 -- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua), and the
 -- Prompts tab's. self.cache.prompts is what that tab shows: too much for the
 -- state, which Rex saves with each change.
--- self.cache.held is the number of the held request selected in OPEN,
--- self.cache.hub_run the id of the Hub run selected in AGENTS, and
--- self.cache.routine the name of the routine selected in ROUTINES; one at most.
+-- self.cache.ask is the id of the question selected in OPEN, self.cache.held
+-- the number of the held request selected there, self.cache.hub_run the id of
+-- the Hub run selected in AGENTS, and self.cache.routine the name of the
+-- routine selected in ROUTINES; one at most.
 -- self.cache.post is the post whose whole text CHAT shows.
 local snap = require("extensions.raptorpack.snap")
 local block_keys = require("extensions.raptorpack.keys")
@@ -98,11 +99,25 @@ local function shown(self)
 	return at
 end
 
---- The numbers of the held requests OPEN shows, none while OPEN is folded or
---- another member is picked.
+--- The member whose OPEN shows, nil while OPEN is folded or another member is
+--- picked.
+local function open_member(self)
+	local m = shown(self)
+	if m and not (self.state.folded or {}).open and (self.cache.picked or m.block) == m.block then
+		return m
+	end
+end
+
+--- The id of the question OPEN shows, or nil.
+local function ask_id(self)
+	local ask = open_member(self) and agents_open.ask_of(view.data(self.cache.env))
+	return ask and ask.id or nil
+end
+
+--- The numbers of the held requests OPEN shows.
 local function held_ids(self)
-	local m, out = shown(self), {}
-	if not m or (self.state.folded or {}).open or (self.cache.picked and self.cache.picked ~= m.block) then
+	local m, out = open_member(self), {}
+	if not m then
 		return out
 	end
 	for _, h in ipairs(view.held_of(view.data(self.cache.env), m.name)) do
@@ -137,15 +152,18 @@ end
 
 --- Selects the row whose self.cache[field] is `id`, or none without a field.
 local function select_row(self, field, id)
-	self.cache.held, self.cache.hub_run, self.cache.routine = nil, nil, nil
+	self.cache.ask, self.cache.held, self.cache.hub_run, self.cache.routine = nil, nil, nil, nil
 	if field then
 		self.cache[field] = id
 	end
 end
 
---- Clears the selected held request, run or routine once its box no longer
---- shows it.
+--- Clears the selected question, held request, run or routine once its box no
+--- longer shows it.
 local function drop_hidden(self)
+	if self.cache.ask ~= ask_id(self) then
+		self.cache.ask = nil
+	end
 	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
 		self.cache.held = nil
 	end
@@ -373,6 +391,7 @@ local timeouts = {
 	hub = cli.TALK_TIMEOUT,
 	dashboard = cli.TALK_TIMEOUT,
 	routine = cli.TALK_TIMEOUT,
+	question = cli.TALK_TIMEOUT,
 }
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
@@ -461,13 +480,16 @@ local function current(self)
 end
 
 --- Moves the selection `step` rows: from the shown member into its Hub runs,
---- its held requests and then the routines, one at a time, and past the last
---- one to the next member, wrapping at the ends; the daemon shows a member's
---- details.
+--- its question, its held requests and then the routines, one at a time, and
+--- past the last one to the next member, wrapping at the ends; the daemon shows
+--- a member's details.
 local function move(self, step)
 	local rows, list = {}, members(self)
 	for _, id in ipairs(run_ids(self)) do
 		rows[#rows + 1] = { "hub_run", id }
+	end
+	if ask_id(self) then
+		rows[#rows + 1] = { "ask", ask_id(self) }
 	end
 	for _, n in ipairs(held_ids(self)) do
 		rows[#rows + 1] = { "held", n }
@@ -526,6 +548,11 @@ end
 
 local function page_rows(self)
 	return math.max(1, (self.cache.height or 2) - 1)
+end
+
+--- Opens the float in which the user answers question `id`.
+local function answer_ask(self, id)
+	run_cli(self, { { "question", "ask", id, "--block", self.id } })
 end
 
 --- Asks for the answer to held request `n`, then has the CLI post it as the
@@ -740,6 +767,8 @@ local session_keys = {
 			return
 		elseif self.cache.hub_run then
 			toggle_run(self, self.cache.hub_run)
+		elseif self.cache.ask then
+			answer_ask(self, self.cache.ask)
 		elseif self.cache.held then
 			answer_held(self, self.cache.held)
 		elseif member_run(self) then
@@ -754,7 +783,7 @@ local session_keys = {
 			stop_run(self, r)
 		elseif self.cache.held then
 			run_cli(self, { { "cancel", "--sidecar", self.id, "--", tostring(self.cache.held) } })
-		elseif not press_routine(self, "x") and not r and member_run(self) then
+		elseif not press_routine(self, "x") and not r and not self.cache.ask and member_run(self) then
 			stop_member(self, member_run(self))
 		end
 	end,
@@ -791,6 +820,8 @@ local function footer_keys(self)
 		local keys = run.open and { "Enter show or hide" } or {}
 		keys[#keys + 1] = run.state == "running" and "x stop" or nil
 		return keys
+	elseif self.cache.ask then
+		return { "Enter answer" }
 	elseif self.cache.held then
 		return { "Enter answer", "x cancel" }
 	end
@@ -948,6 +979,7 @@ local function session_rows(self, cols, no_gear, height)
 		focus = self.cache.focus,
 		picked = self.cache.picked,
 		no_gear = no_gear,
+		ask = self.cache.ask,
 		held = self.cache.held,
 		run = self.cache.hub_run,
 		routine = self.cache.routine,
@@ -1172,6 +1204,10 @@ M.type = {
 				select_row(self, "hub_run", row.run)
 				self:redraw()
 				toggle_run(self, row.run)
+			elseif row and row.ask then
+				select_row(self, "ask", row.ask)
+				self:redraw()
+				answer_ask(self, row.ask)
 			elseif row and row.held then
 				select_row(self, "held", row.held)
 				self:redraw()

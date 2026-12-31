@@ -85,6 +85,8 @@ func TestSnapFixtures(t *testing.T) {
 	maps.Copy(all, later)
 	// In order, for fixed seqs, the handmade ones first so theirs stay.
 	order := slices.Concat(slices.Sorted(maps.Keys(handmade)), slices.Sorted(maps.Keys(built)), slices.Sorted(maps.Keys(later)))
+	all["question"] = questionHeld(t)
+	order = append(order, "question")
 	for _, name := range order {
 		data, err := json.Marshal(all[name])
 		uiMust(t, err)
@@ -171,6 +173,11 @@ func TestSnapFixtures(t *testing.T) {
 		"Triage: true, tomorrow 09:00, missed, ",
 	}; !slices.Equal(shown, want) {
 		t.Errorf("routines has %q, want %q", shown, want)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "question.json"))
+	if s.Ask == nil || s.Ask.Text != "Keep the CSV format?" || s.Ask.Count != 2 || len(s.Questions) != 1 {
+		t.Errorf("question has the ask %+v and the questions %q", s.Ask, s.Questions)
 	}
 
 	data, err := json.Marshal(dashboardFixture(t))
@@ -402,6 +409,14 @@ func openItems(t *testing.T) sessiontab.Snapshot {
 	s.Agent, s.Tab, s.Branch, s.Repo = agent.Claude, "app", "main", "/src/app"
 	s.Members = []sessiontab.Member{shownMember(s, "block:1", rex.PaneBlocked, "claude-1")}
 	s.Selected = "block:1"
+	return s
+}
+
+// questionHeld is openItems while the hook of its AskUserQuestion holds it.
+func questionHeld(t *testing.T) sessiontab.Snapshot {
+	s := openItems(t)
+	texts := []string{"Keep the CSV format?", "Import the archived rows too?"}
+	s.SetAsk(sessiontab.NewAsk("0123456789abcdef0123456789abcdef", texts), texts)
 	return s
 }
 

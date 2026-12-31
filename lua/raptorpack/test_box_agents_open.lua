@@ -121,7 +121,8 @@ function tests.goldens()
 	if update then
 		rex.exec({ "/bin/mkdir", "-p", snap_dir .. "boxes" })
 	end
-	local drawn = { agents = { "claude_session", "big" }, open = { "claude_session", "open_items", "chat_talk" } }
+	local drawn =
+		{ agents = { "claude_session", "big" }, open = { "claude_session", "open_items", "chat_talk", "question" } }
 	for which, names in pairs(drawn) do
 		for _, name in ipairs(names) do
 			local data = load(name)
@@ -235,7 +236,7 @@ function tests.focus_reverses_the_title()
 end
 
 function tests.fits_any_width()
-	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs" }) do
+	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs", "question" }) do
 		local data = load(name)
 		for cols = 1, 60 do
 			fits(draw.agents(data, cols), cols, "agents of " .. name)
@@ -276,6 +277,34 @@ function tests.held_requests_first_and_counted()
 		"╰──────────────────────────────────────╯",
 	}, "\n") .. "\n"
 	equal(screen(rows):gsub("\194\160", " "), want, "held at 40")
+end
+
+function tests.ask_comes_first()
+	local data = { ask = { id = "q1", text = "Which color?", count = 3 }, questions = { "Ship it?" } }
+	local rows = box.open(data, 40, nil, nil, sample_held(), nil, "q1")
+	equal(text(rows[2]):find(" 3 ", 1, true) ~= nil, true, "count on the title: " .. text(rows[2]))
+	has({ rows[3] }, "│ ? Which color? +2 ")
+	has({ rows[4] }, "? codex-1 holds")
+	equal(rows[3].ask, "q1", "its row has its id")
+	equal(rows[4].ask, nil, "the request's row has none")
+	equal(rows[4].held, 80, "but its number")
+	equal(style(rows, "Which color? +2").reverse, true, "selected")
+	equal(style(rows, "Ship it?").reverse, nil, "another question")
+	equal(style(box.open(data, 40), "Which color? +2").reverse, nil, "not selected")
+	data.ask.count = 1
+	has(box.open(data, 40), "? Which color?  ")
+end
+
+function tests.ask_wraps_whole()
+	local ask = { id = "q1", text = "Should the importer keep the old rows, or drop them?", count = 2 }
+	local rows = box.open({ ask = ask }, 24, nil, nil, nil, nil, "q1")
+	fits(rows, 24, "wrapped")
+	has(rows, "+1")
+	local marked = 0
+	for _, row in ipairs(rows) do
+		marked = marked + (row.ask == "q1" and 1 or 0)
+	end
+	equal(marked, 3, "each of its rows has its id")
 end
 
 function tests.held_wrap_keeps_the_number()

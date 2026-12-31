@@ -232,10 +232,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 7
 
-- [ ] OPEN shows `ask` first as a row that can be selected like a held request, `? Which color?` and `+2` for two more; Enter or a click opens the float; the footer says `Enter answer`; the help page has it
-- [ ] without `ask` nothing changes, also for other agents and without the hook
-- [ ] write tests for: selecting, opening, a question that ends while it is selected, the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] OPEN shows `ask` first as a row that can be selected like a held request, `? Which color?` and `+2` for two more; Enter or a click opens the float; the footer says `Enter answer`; the help page has it
+- [x] without `ask` nothing changes, also for other agents and without the hook
+- [x] write tests for: selecting, opening, a question that ends while it is selected, the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 9: The question on the Dashboard
 

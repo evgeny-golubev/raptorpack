@@ -14,7 +14,7 @@ local sections = {
 		"MOVE",
 		c.aqua,
 		{
-			{ "↑ ↓", "Select an agent, a run, a request or a routine" },
+			{ "↑ ↓", "Select an agent, a run, a question, a request or a routine" },
 			{ "[ ]", "The box above or below" },
 			{ "z", "Fold or unfold the box" },
 			{ "PgUp PgDn", "Scroll a page" },
@@ -30,11 +30,11 @@ local sections = {
 		},
 	},
 	{
-		"REQUESTS IN OPEN",
+		"OPEN",
 		c.yellow,
 		{
-			{ "Enter", "Answer the selected request" },
-			{ "x", "Cancel it" },
+			{ "Enter", "Answer the selected question or request" },
+			{ "x", "Cancel the selected request" },
 		},
 	},
 	{
@@ -67,6 +67,7 @@ local sections = {
 			{ "Box title", "Fold or unfold it" },
 			{ "Agent", "Go to its pane" },
 			{ "Run", "Show or hide it" },
+			{ "Question", "Answer it" },
 			{ "Request", "Answer it" },
 			{ "Routine", "Select it, and again to open its run" },
 			{ "Message", "Open or close it in CHAT" },

@@ -1419,6 +1419,101 @@ function tests.held_gone_from_the_snapshot_clears_the_selection()
 	equal(#st.started, 0, "x then does nothing")
 end
 
+--- held_ready with a held question of codex-1, the shown agent.
+local function ask_ready(change)
+	return held_ready(function(data)
+		data.ask = { id = "q1", text = "Which color?", count = 3 }
+		if change then
+			change(data)
+		end
+	end)
+end
+
+function tests.ask_down_walks_into_the_question_first()
+	local b = ask_ready()
+	press(b, "down")
+	equal(b.cache.ask, "q1", "down selects the question")
+	equal(b.cache.held, nil, "and not the request")
+	local screen = draw(b)
+	has(screen, "? help · Enter answer", "the footer")
+	equal(screen:find("x cancel", 1, true), nil, "nothing to cancel")
+	press(b, "down")
+	equal(b.cache.ask, nil, "off the question")
+	equal(b.cache.held, 5, "on to the request")
+	press(b, "up")
+	equal(b.cache.ask, "q1", "and back")
+	press(b, "up")
+	equal(b.cache.ask, nil, "up goes back to the member")
+	run()
+	equal(#st.started, 0, "no CLI call")
+	press(b, "down")
+	b.cache.focus = "open"
+	press(b, "z")
+	equal(b.cache.ask, nil, "folding OPEN clears the selection")
+	press(b, "down")
+	equal(b.cache.picked, "block:1", "down goes on to the next member")
+	press(b, "z")
+	press(b, "down")
+	equal(b.cache.ask, nil, "the question isn't claude-1's")
+end
+
+function tests.ask_enter_and_click_open_the_float()
+	local b = ask_ready()
+	press(b, "down")
+	press(b, "enter")
+	run()
+	equal(argvs(), "question ask q1 --block side", "Enter")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	press(b, "down")
+	draw(b)
+	click(b, 5, (row_where(b, "ask")))
+	equal(b.cache.ask, "q1", "a click selects it")
+	equal(b.cache.held, nil, "and leaves the request")
+	st.started = {}
+	st.result = { ok = false, code = 1, stderr = "raptorpack question ask: this question is over" }
+	run()
+	equal(argvs(), "question ask q1 --block side", "the click opens it too")
+	has(draw(b, 80), "! raptorpack question ask: this question is over", "a failure toasts")
+end
+
+function tests.ask_x_leaves_the_members_run()
+	local b = ask_ready(function(data)
+		data.runs = {
+			{ id = "r1", agent = "codex", kind = "interactive", state = "running", open = true, block = "block:2" },
+		}
+	end)
+	press(b, "down")
+	equal(b.cache.ask, "q1", "the question")
+	press(b, "x")
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x stops nothing")
+	equal(b.cache.toast, nil, "and doesn't ask to")
+end
+
+function tests.ask_that_ends_clears_the_selection()
+	local b = ask_ready()
+	local function show(seq, ask)
+		publish(seq, 102, function(env)
+			env.data = real.json.decode(chat_talk).data
+			env.data.ask = ask
+		end)
+		poll()
+	end
+	press(b, "down")
+	show(12, { id = "q1", text = "Which color?", count = 3 })
+	equal(b.cache.ask, "q1", "still there: kept")
+	show(13, { id = "q2", text = "Which size?", count = 1 })
+	equal(b.cache.ask, nil, "a newer one isn't selected")
+	press(b, "down")
+	equal(b.cache.ask, "q2", "down selects it")
+	show(14, nil)
+	equal(b.cache.ask, nil, "gone: cleared")
+	press(b, "enter")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:2|focus --agent block:2", "Enter goes to the pane again")
+end
+
 local hub_runs = read_fixture("hub_runs")
 local hub_order = { "codex-running01", "claude-done0001", "agy-failed0001" }
 

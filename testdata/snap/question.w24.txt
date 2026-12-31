@@ -1,0 +1,20 @@
+◷ 09:30  app           ⚙
+
+▾ Opus 4.7 · main
+Plan the import
+⎇ main
+
+▾ AGENTS
+None in the last day
+
+▾ OPEN                 4
+? Keep the CSV format?
+  +1
+? Plan awaiting
+  approval: Import the
+  rows
+▸ Read the old importer
+○ Write the new parser
+
+▾ ROUTINES         + add
+No routines yet
