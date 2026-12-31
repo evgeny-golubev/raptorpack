@@ -274,6 +274,18 @@ func (q *questions) opened(id string) {
 	}
 }
 
+// visited is for the user who goes to this pane. Its focus may not change, as each session
+// has its own.
+func (q *questions) visited(block string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for who, one := range q.held {
+		if who.Block == block {
+			q.takeOver(who, one)
+		}
+	}
+}
+
 // focusChanged is called after each change of the panes, so that not even a short visit of
 // the user is missed.
 func (q *questions) focusChanged() {

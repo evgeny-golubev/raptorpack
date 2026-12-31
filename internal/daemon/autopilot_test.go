@@ -448,6 +448,16 @@ func TestUserTakesOver(t *testing.T) {
 		d.isOn("back", false)
 		d.never("back", hook)
 	})
+	inPilotTrial(t, "by going to its pane, which has the focus of its own session", func(_ *testing.T, d *pilotTrial) {
+		d.focus(true)
+		hook := d.asksRed("q")
+		time.Sleep(last)
+		d.visited("block:other")
+		d.clockIs("another pane", time.Millisecond)
+		d.visited(d.who.Block)
+		d.isOn("visited", false)
+		d.never("visited", hook)
+	})
 	inPilotTrial(t, "while it's off", func(t *testing.T, d *pilotTrial) {
 		d.writes("")
 		hook := d.asksRed("q")

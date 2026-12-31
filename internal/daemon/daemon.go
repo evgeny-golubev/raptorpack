@@ -120,7 +120,6 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handle(s)
 	dash := newDashOpener(hubs, current)
 	dash.handle(s)
-	hubs.handleJump(s, dash)
 	hubs.handleMessage(s)
 	scheduled := newRoutines(hubs)
 	scheduled.handle(s)
@@ -131,6 +130,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	asked.auto = newAutopilot(current, ui, log)
 	asked.handle(s, conversation, scheduled.asAgent)
 	asked.handleAsk(s, hubs, scheduled.asAgent)
+	hubs.handleJump(s, dash, asked.visited)
 	asked.handleAutopilot(s, conversation, scheduled.asAgent)
 	texts.toolRan = asked.toolRan
 	texts.handle(s, m.status, conversation.delivered)
