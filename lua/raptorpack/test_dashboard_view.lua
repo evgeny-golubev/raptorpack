@@ -83,6 +83,7 @@ local function read(path)
 end
 
 local data = rex.json.decode(assert(read(snap_dir .. "dashboard.json"))).data
+local question = rex.json.decode(assert(read(snap_dir .. "dashboard_question.json"))).data
 
 local function state(fields)
 	local st = { all = true, own_session = "session:2", want = data.start_tab, focus = "tabs" }
@@ -120,6 +121,10 @@ function tests.goldens()
 		{ 120, 45, "page.w120" },
 		{ 80, 45, "page.w80" },
 		{ 40, 60, "page.w40" },
+		{ 160, 45, "page.question.w160", nil, nil, nil, question },
+		{ 120, 45, "page.question.w120", nil, nil, nil, question },
+		{ 80, 45, "page.question.w80", nil, nil, nil, question },
+		{ 40, 60, "page.question.w40", nil, nil, nil, question },
 		{ 120, 45, "page.folded.w120", every },
 		{ 120, 45, "page.settings.w120", nil, { settings = { row = 1 } } },
 		{ 40, 45, "page.settings.w40", nil, { settings = { row = 1 } } },
@@ -364,6 +369,17 @@ function tests.footer_names_the_keys_that_work()
 		local keys = footer(state({ selected = id, want = false }), 80)
 		equal(keys, tabs_keys .. " · z fold · Tab page · q close · m message", "an idle and a done agent")
 	end
+	local answer_keys = "Enter answer · o go · [ ] box · ←→ agent"
+	equal(
+		footer(state(), 80, question),
+		"↑↓ tab · " .. answer_keys .. " · z fold · Tab page · q close",
+		"a question"
+	)
+	equal(footer(state({ selected = "block:2", want = false }), 40, question), tabs_keys, "another agent")
+	st, cache = state({ focus = "chat" }), {}
+	has({ { { footer(st, 120, question, cache) } } }, "↑↓ message · " .. answer_keys)
+	cache.chat.selected = 3
+	has({ { { footer(st, 120, question, cache) } } }, "↑↓ message · Enter open · o go")
 	equal(footer(state(), 80, { runs_read = true }), "Tab page · q close · a scope", "no agents")
 
 	st, cache = state({ focus = "routines" }), {}

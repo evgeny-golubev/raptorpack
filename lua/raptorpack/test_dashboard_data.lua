@@ -2,9 +2,11 @@
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
 package.loaded["extensions.raptorpack.theme"] = dofile(dir .. "theme.lua")
+package.loaded["extensions.raptorpack.box_agents_open"] = dofile(dir .. "box_agents_open.lua")
 local D = dofile(dir .. "dashboard_data.lua")
 package.loaded["extensions.raptorpack.format"] = nil
 package.loaded["extensions.raptorpack.theme"] = nil
+package.loaded["extensions.raptorpack.box_agents_open"] = nil
 
 -- The golden clock, 2026-12-23T09:30:00Z.
 local now = 1798018200
@@ -177,6 +179,21 @@ equal(odd[1].title, "Fix the login", "a clean title")
 equal(odd[1].msg, nil, "a blank text")
 equal(odd[1].runs[1].text, "Run it", "a clean prompt")
 equal(#D.tabs(odd), 1, "its tab")
+
+-- A held question, and ones that can't be shown or opened.
+local held = D.rows({
+	agents = {
+		{ block_id = "a", ask = { id = "q1", text = "Which\n\27[31mcolor?", count = 3, later = 1 } },
+		{ block_id = "b", ask = { id = "q2", text = " \27[2J" } },
+		{ block_id = "c", ask = { text = "Which size?" } },
+		{ block_id = "d" },
+	},
+})
+equal(held[1].ask.id .. " " .. held[1].ask.text .. " " .. held[1].ask.count, "q1 Which color? 3", "the question")
+equal(held[1].ask.later, nil, "a question's unknown field")
+for i = 2, 4 do
+	equal(held[i].ask, nil, "no question in " .. held[i].block_id)
+end
 
 -- An empty snapshot.
 for _, empty in ipairs({ {}, { agents = {}, runs_read = true } }) do

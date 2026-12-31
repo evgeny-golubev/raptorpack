@@ -915,18 +915,74 @@ function tests.enter_goes_to_the_agent()
 	equal(#st.runs, 3, "also from CHAT without a selected message")
 end
 
+local to_float = "question ask q1 --block dash timeout=5"
+
+--- ready with a held question of codex-1.
+local function asking()
+	local b = ready()
+	publish(11, 101, function(e)
+		e.data.agents[2].ask = { id = "q1", text = "Which color?", count = 3 }
+	end)
+	poll()
+	has(draw(b), "? Which color? +2")
+	return b
+end
+
+function tests.enter_opens_the_question()
+	local b = asking()
+	press(b, "enter")
+	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "an agent without one")
+	press(b, "right", "enter")
+	equal(st.runs[2], to_float, "the agent that asks")
+	press(b, "]", "]", "enter")
+	equal(st.runs[3], to_float, "also from CHAT without a selected message")
+	publish(12, 102)
+	poll()
+	press(b, "enter")
+	equal(st.runs[4], "focus --agent block:2 --dashboard dash timeout=5", "once the question is over")
+	equal(#st.runs, 4, "one call each")
+end
+
+function tests.a_second_click_opens_the_question()
+	local b = asking()
+	click(b, "Which color?")
+	selects(b, "block:2", "the first click selects")
+	equal(#st.runs, 0, "and opens nothing")
+	st.ok = false
+	click(b, "Which color?")
+	equal(st.runs[1], to_float, "the second opens it")
+	equal(#st.runs, 1, "and doesn't go")
+	has(draw(b), "\n! the agent is gone\n")
+	st.ok = true
+	b.state.selected = "block:1"
+	click(b, "Which color?", 120, 45, true)
+	equal(st.runs[2], to_float, "a double click")
+	equal(#st.runs, 2, "opens it once")
+end
+
+function tests.o_goes_to_the_agent()
+	local b = asking()
+	press(b, "o", "right", "o")
+	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "an agent without a question")
+	equal(st.runs[2], "focus --agent block:2 --dashboard dash timeout=5", "the agent that asks")
+	press(b, "]", "down", "o")
+	equal(st.runs[3], st.runs[2], "from ROUTINES too")
+	press(b, ",", "o", ",", "tab", "o")
+	equal(#st.runs, 3, "not where no agent shows")
+end
+
 function tests.enter_without_agents_does_nothing()
 	load()
 	local b = block()
 	draw(b)
-	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter")
+	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter", "o")
 	b.state.all = true
 	publish(10, 100, function(e)
 		e.data.agents = {}
 	end)
 	poll()
 	draw(b)
-	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter")
+	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter", "o")
 	equal(#st.runs, 0, "no CLI call")
 end
 
@@ -1095,6 +1151,7 @@ function tests.press_method_runs_the_keys()
 		"up",
 		"down",
 		"enter",
+		"o",
 		"m",
 		"tab",
 		"shift+tab",

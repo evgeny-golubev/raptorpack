@@ -1,7 +1,7 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
 -- UPDATE=1 rewrites the goldens testdata/snap/dashboard/cards.w80.txt and .w120.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
-local modules = { "format", "theme", "dashboard_data", "dashboard_cards" }
+local modules = { "format", "theme", "box_agents_open", "dashboard_data", "dashboard_cards" }
 local M = {}
 for _, name in ipairs(modules) do
 	M[name] = dofile(dir .. name .. ".lua")
@@ -216,6 +216,31 @@ function tests.texts()
 	has(drawn, "odd", false)
 	has(drawn, "⌂", false)
 	has(card({ agent = "pi", state = "idle" }, 60), "Waiting for a prompt")
+end
+
+function tests.ask()
+	local r = { agent = "claude", state = "blocked", block_id = "b", msg = "Needs an answer" }
+	has(card(r, 60), "│ Needs an answer")
+	r.ask = { id = "q1", text = "Which color?", count = 1 }
+	local drawn = card(r, 60)
+	has(drawn, "│ ? Which color?  ")
+	has(drawn, "Needs an answer", false)
+	has(drawn, "● needs you")
+	equal(#drawn, #card({ agent = "claude" }, 60), "as tall as other cards")
+	for _, s in ipairs(drawn[2]) do
+		if s[1] == "? " then
+			equal(s[2].fg, "yellow", "the mark's colour")
+		end
+	end
+	r.ask.count = 3
+	has(card(r, 60), "│ ? Which color? +2  ")
+	r.ask.text = string.rep("Which color? ", 10)
+	has({ card(r, 60)[2] }, "… +2 │")
+	for w = 1, 60 do
+		for _, row in ipairs(card(r, w)) do
+			equal(rex.text.width(text(row)), w, "a row's width")
+		end
+	end
 end
 
 function tests.states()

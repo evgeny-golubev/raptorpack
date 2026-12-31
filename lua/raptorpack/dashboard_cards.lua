@@ -64,8 +64,17 @@ local function badge(r, now)
 	return out
 end
 
-local function doing(r)
-	if r.own_state == "blocked" or r.own_state == "error" then
+--- The held question of an agent, with how many more come with it.
+local function question(ask, n)
+	local more = (tonumber(ask.count) or 1) - 1
+	local rest = more > 0 and " +" .. more or ""
+	return f.concat({ { "? ", c.yellow } }, f.fit({ { ask.text } }, n - 2 - #rest), { { rest } })
+end
+
+local function doing(r, n)
+	if r.ask then
+		return question(r.ask, n)
+	elseif r.own_state == "blocked" or r.own_state == "error" then
 		local look = theme.looks[r.own_state]
 		return { { r.msg or look.label, look.colour } }
 	elseif r.msg then
@@ -107,7 +116,7 @@ function M.card(r, w, o)
 	local accent = { fg = th.accent }
 	local mark = r.block_id ~= nil and r.block_id == o.selected and "▸ " or ""
 	local rows = f.top_section(w, accent, mark .. title(r), badge(r, o.now), function(n)
-		return { doing(r), model(r, th, n), place(r, th, o.all, n, o.home) }
+		return { doing(r, n), model(r, th, n), place(r, th, o.all, n, o.home) }
 	end)
 	for i, row in ipairs(rows) do
 		rows[i] = f.pad(row, w)

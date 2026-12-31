@@ -3,6 +3,7 @@
 -- dashboard_data.lua.
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
+local agents_open = require("extensions.raptorpack.box_agents_open")
 
 local M = {}
 
@@ -27,6 +28,7 @@ local function row(a)
 	for i, r in ipairs(a.runs or {}) do
 		runs[i] = { at = r.at, text = M.clean(r.text) or "", ms = r.ms, last = r.last }
 	end
+	local ask = agents_open.ask_of(a)
 	return {
 		session_id = a.session_id,
 		session = M.clean(a.session),
@@ -42,6 +44,7 @@ local function row(a)
 		own_state = theme.state({ state = a.state }), -- without the open requests to it
 		asked = a.asked,
 		asks = a.asks,
+		ask = ask and { id = ask.id, text = M.clean(ask.text), count = ask.count },
 		msg = M.clean(a.msg),
 		updated = a.updated,
 		model = M.clean(a.model),

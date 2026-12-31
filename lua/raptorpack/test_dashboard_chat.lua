@@ -1,7 +1,7 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server, TZ=UTC).
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local modules = {}
-for _, name in ipairs({ "format", "theme", "dashboard_data", "dashboard_cards", "dashboard_chat" }) do
+for _, name in ipairs({ "format", "theme", "box_agents_open", "dashboard_data", "dashboard_cards", "dashboard_chat" }) do
 	modules[name] = dofile(dir .. name .. ".lua")
 	package.loaded["extensions.raptorpack." .. name] = modules[name]
 end

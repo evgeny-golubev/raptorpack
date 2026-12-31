@@ -252,10 +252,10 @@ switches them off with `--report=false`; setup installs it together with its `ra
 
 **Depends on:** Task 8
 
-- [ ] a card with an `ask` shows `? Which color?` in place of its last activity; Enter and a double click open the float; `o` goes to the agent's pane, for every card; the key list has it
-- [ ] without `ask`, Enter goes to the pane as today
-- [ ] write tests for both kinds of card, the keys and the goldens at each width
-- [ ] run `make check-server` and `go test ./internal/daemon` - must pass
+- [x] a card with an `ask` shows `? Which color?` in place of its last activity; Enter and a double click open the float; `o` goes to the agent's pane, for every card; the key list has it
+- [x] without `ask`, Enter goes to the pane as today
+- [x] write tests for both kinds of card, the keys and the goldens at each width
+- [x] run `make check-server` and `go test ./internal/daemon` - must pass
 
 ### Task 10: End-to-end check of stage 1
 

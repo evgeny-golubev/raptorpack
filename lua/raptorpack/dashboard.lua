@@ -114,6 +114,18 @@ local function go(self, block)
 	run_cli(self, { "focus", "--agent", block, "--dashboard", self.id })
 end
 
+--- Opens the float for the held question of agent pane `block`, else goes to
+--- the pane.
+local function open_agent(self, block)
+	local rows, _, at = page.reselect(self.state, data(self))
+	local r = rows[at]
+	if r and r.block_id == block and r.ask then
+		run_cli(self, { "question", "ask", r.ask.id, "--block", self.id })
+	else
+		go(self, block)
+	end
+end
+
 -- Why an agent that reports one of these states takes no message.
 local refusals = { blocked = "needs you", error = "has failed", working = "is working" }
 
@@ -323,7 +335,16 @@ local own_keys = {
 		end
 		local _, _, at = page.reselect(self.state, data(self))
 		if at then
-			go(self, self.state.selected)
+			open_agent(self, self.state.selected)
+		end
+	end,
+	o = function(self)
+		-- The settings and the Routines page show no agent.
+		if #(self.cache.boxes or {}) > 0 then
+			local _, _, at = page.reselect(self.state, data(self))
+			if at then
+				go(self, self.state.selected)
+			end
 		end
 	end,
 	r = function(self)
@@ -444,7 +465,8 @@ local bindable = {
 	{ "down", "Select Next" },
 	{ "left", "Previous Agent or Leave Runs" },
 	{ "right", "Next Agent or Runs of Routine" },
-	{ "enter", "Open Selected or Go to Agent" },
+	{ "enter", "Open Selected, Answer Question or Go to Agent" },
+	{ "o", "Go to Agent" },
 	{ "space", "Switch Routine On or Off or Page Down" },
 	{ "r", "Run Routine" },
 	{ "x", "Delete or Skip Routine" },
@@ -465,9 +487,10 @@ local function after_prefix(id, prefix)
 	return id:sub(1, #prefix) == prefix and id:sub(#prefix + 1) or nil
 end
 
---- A click on a card selects its agent, a second one goes to it; on a tab
---- selects the tab; on a routine or a run selects it, and a second one opens it;
---- on a message opens or closes it; on a box's title folds the box.
+--- A click on a card selects its agent, a second one opens its question or goes
+--- to it; on a tab selects the tab; on a routine or a run selects it, and a
+--- second one opens it; on a message opens or closes it; on a box's title folds
+--- the box.
 local function click(self, id)
 	local st = self.state
 	local box = after_prefix(id, page.box_prefix)
@@ -514,7 +537,7 @@ local function click(self, id)
 	local block, tab_id = after_prefix(id, cards.agent_prefix), after_prefix(id, page.tab_prefix)
 	if block then
 		if block == st.selected then
-			go(self, block)
+			open_agent(self, block)
 		end
 		st.selected = block
 	elseif tab_id then

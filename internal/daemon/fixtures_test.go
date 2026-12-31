@@ -180,7 +180,8 @@ func TestSnapFixtures(t *testing.T) {
 		t.Errorf("question has the ask %+v and the questions %q", s.Ask, s.Questions)
 	}
 
-	data, err := json.Marshal(dashboardFixture(t))
+	board := dashboardFixture(t)
+	data, err := json.Marshal(board)
 	uiMust(t, err)
 	// With a writer of its own, so that its seq stays when the others get one more.
 	dir = t.TempDir()
@@ -190,6 +191,15 @@ func TestSnapFixtures(t *testing.T) {
 	uiMust(t, err)
 	snapFixture(t, filepath.Join(folder, dashboardName+".json"), got)
 	checkDashboardFixture(t, dir)
+
+	data, err = json.Marshal(dashboardAsking(board))
+	uiMust(t, err)
+	dir = t.TempDir()
+	w, err = snap.New(dir, func() time.Time { return clock })
+	uiMust(t, err, w.Write(dashboardName, dashboardKind, data))
+	got, err = os.ReadFile(filepath.Join(dir, dashboardName+".json"))
+	uiMust(t, err)
+	snapFixture(t, filepath.Join(folder, dashboardName+"_question.json"), got)
 
 	names := map[string]string{}
 	for _, window := range []string{"window:1", "tab-2.a_b", "w/../x", "tab 1", "é"} {
@@ -865,6 +875,15 @@ func dashboardFixture(t *testing.T) dashboard.Snapshot {
 		shown = d.last()
 	})
 	return shown
+}
+
+// dashboardAsking is the Dashboard s while the hook of its first agent holds a question.
+func dashboardAsking(s dashboard.Snapshot) dashboard.Snapshot {
+	s.Agents = slices.Clone(s.Agents)
+	a := &s.Agents[0]
+	a.State, a.Msg = rex.PaneBlocked, ""
+	a.Ask = sessiontab.NewAsk("0123456789abcdef0123456789abcdef", []string{"Keep the old login links working?", "For how long?"})
+	return s
 }
 
 func epochOf(t *testing.T, text string) int64 {
