@@ -152,7 +152,7 @@ func (q *questions) autopilotOn(who process) (config.Seconds, bool) {
 // clockFor needs the lock. It is how long the question waits for the user, and false when
 // Autopilot must not answer it.
 func (q *questions) clockFor(who process, one *question) (config.Seconds, bool) {
-	if one.state != wire.QuestionOpen || one.lost || one.hooks == 0 || one.users || one.auto {
+	if one.state != wire.QuestionOpen || one.lost || one.hooks == 0 || one.users || one.sent != nil {
 		return 0, false
 	}
 	// Without Rex, nobody can tell whether the user came to the pane.
@@ -161,6 +161,14 @@ func (q *questions) clockFor(who process, one *question) (config.Seconds, bool) 
 		return 0, false
 	}
 	return q.autopilotOn(who)
+}
+
+// stillAllowed needs the lock. It tells whether Autopilot's answers may still go to the
+// hook, which could have been away since they were sent.
+func (q *questions) stillAllowed(who process, one *question) bool {
+	q.auto.settings.load() // the user may have edited the file
+	_, on := q.autopilotOn(who)
+	return on && !one.users
 }
 
 // clocks starts and stops the clocks, and answers the questions whose time is up. It
@@ -208,12 +216,13 @@ func (q *questions) clocks(ctx context.Context, current map[*question]bool) time
 // answerItself needs the lock, held since clockFor allowed it.
 func (q *questions) answerItself(ctx context.Context, who process, one *question) {
 	c := one.clock
-	if err := q.send(one, c.answers, true); err != nil {
+	mine, err := q.send(one, c.answers, true)
+	if err != nil {
 		q.auto.log.Warn("Autopilot's answer not sent", "pane", who.Block, "err", err)
 		return
 	}
 	go func() {
-		err := q.arrives(ctx, one)
+		err := q.arrives(ctx, one, mine)
 		if err != nil {
 			q.auto.log.Warn("Autopilot's answer failed", "pane", who.Block, "err", err)
 			return

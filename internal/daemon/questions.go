@@ -54,13 +54,18 @@ type question struct {
 	left  time.Time // when the last one went
 	lost  bool      // none came back in time. One that still does opens it again
 
-	answers map[string]string
-	until   time.Time // when answers end without a confirmation
-	auto    bool      // Autopilot gave answers, which it does only once
+	sent *sent // the latest answers, or nil
 
 	clock *clock // Autopilot's, or nil
-	users bool   // the user opened its float, came to its pane or answered, so Autopilot doesn't
+	users bool   // it's the user's, so Autopilot doesn't answer
 	away  bool   // its pane was without the focus at the last look
+}
+
+// sent is the answers on their way to a question's hook.
+type sent struct {
+	answers map[string]string
+	until   time.Time // when they end without a confirmation
+	auto    bool      // from Autopilot, which gives them only once
 }
 
 func newQuestions(files agentFiles, status func() wire.Status) *questions {
@@ -213,8 +218,13 @@ func (q *questions) hold(ctx context.Context, who process, p wire.HookQuestion, 
 			return wire.HookAnswers{}, ctx.Err()
 		case one.state != wire.QuestionOpen:
 			return wire.HookAnswers{Over: true}, nil
-		case time.Now().Before(one.until) && (!one.auto || !one.users):
-			return wire.HookAnswers{Answers: one.answers}, nil
+		case one.sent != nil && time.Now().Before(one.sent.until):
+			if !one.sent.auto || q.stillAllowed(who, one) {
+				return wire.HookAnswers{Answers: one.sent.answers}, nil
+			}
+			// A hook that asks doesn't have them, so the user can answer at once.
+			one.sent, one.users = nil, true
+			q.tell()
 		}
 		news := q.news
 		q.mu.Unlock()
@@ -240,7 +250,7 @@ func (q *questions) end(one *question) {
 func (q *questions) confirm(id string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if one := q.find(id); one != nil && one.state == wire.QuestionOpen && one.answers != nil {
+	if one := q.find(id); one != nil && one.state == wire.QuestionOpen && one.sent != nil {
 		one.state = wire.QuestionAnswered
 		q.tell()
 	}
@@ -296,6 +306,7 @@ func (q *questions) show(id string) (wire.QuestionShown, error) {
 	return shown, nil
 }
 
+// answer returns once the question's hook has passed the user's answers on.
 func (q *questions) answer(ctx context.Context, p wire.QuestionAnswer) error {
 	q.mu.Lock()
 	one := q.find(p.ID)
@@ -307,7 +318,13 @@ func (q *questions) answer(ctx context.Context, p wire.QuestionAnswer) error {
 	if err != nil {
 		return err
 	}
-	return q.give(ctx, one, answers)
+	q.mu.Lock()
+	mine, err := q.send(one, answers, false)
+	q.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return q.arrives(ctx, one, mine)
 }
 
 // answersTo gives the answers by the questions' texts, with the labels as Claude wrote them.
@@ -339,45 +356,34 @@ func answersTo(asked []wire.Question, picks []wire.QuestionPick) (map[string]str
 	return answers, nil
 }
 
-// give sends the user's answers, and returns once the question's hook has passed them on.
-func (q *questions) give(ctx context.Context, one *question, answers map[string]string) error {
-	q.mu.Lock()
-	err := q.send(one, answers, false)
-	q.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	return q.arrives(ctx, one)
-}
-
 // send needs the lock. auto is for Autopilot's answers.
-func (q *questions) send(one *question, answers map[string]string, auto bool) error {
+func (q *questions) send(one *question, answers map[string]string, auto bool) (*sent, error) {
 	switch {
 	case one.state == wire.QuestionAnswered:
-		return errors.New("this question is answered already, so nothing was sent")
+		return nil, errors.New("this question is answered already, so nothing was sent")
 	case one.state == wire.QuestionOver || one.lost:
-		return errQuestionOver
-	case time.Now().Before(one.until):
-		return errors.New("another answer to this question is on its way, so nothing was sent")
+		return nil, errQuestionOver
+	case one.sent != nil && time.Now().Before(one.sent.until):
+		return nil, errors.New("another answer to this question is on its way, so nothing was sent")
 	}
-	one.answers, one.until = answers, time.Now().Add(q.limit)
-	one.auto, one.users, one.clock = auto, one.users || !auto, nil
+	one.sent = &sent{answers: answers, until: time.Now().Add(q.limit), auto: auto}
+	one.users, one.clock = one.users || !auto, nil
 	q.tell()
-	return nil
+	return one.sent, nil
 }
 
-// arrives waits until the hook has passed on the answers that were just sent.
-func (q *questions) arrives(ctx context.Context, one *question) error {
+// arrives waits until the hook has passed on these answers.
+func (q *questions) arrives(ctx context.Context, one *question, mine *sent) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	timer, timeUp := time.After(q.limit), false
 	for {
 		switch {
-		case one.state == wire.QuestionAnswered:
+		case one.state == wire.QuestionAnswered && one.sent == mine:
 			return nil
 		case one.state == wire.QuestionOver:
 			return errors.New("the question ended in Claude's own pane before this answer came")
-		case timeUp:
+		case timeUp || one.sent != mine:
 			return errors.New("the answer didn't reach Claude in time. Try again, or answer in its pane")
 		}
 		news := q.news

@@ -471,7 +471,8 @@ func TestUserTakesOver(t *testing.T) {
 		time.Sleep(last)
 		d.questions.mu.Lock()
 		one := d.held[d.who]
-		uiMust(t, d.send(one, map[string]string{"Which colour?": redByIt}, true))
+		_, err := d.send(one, map[string]string{"Which colour?": redByIt}, true)
+		uiMust(t, err)
 		d.takeOver(d.who, one) // before the hook could take it
 		d.questions.mu.Unlock()
 		d.never("taken over", hook)
@@ -480,6 +481,59 @@ func TestUserTakesOver(t *testing.T) {
 		d.confirm("q")
 		uiMust(t, <-sent)
 	})
+}
+
+func TestAutopilotAnswerTakenBack(t *testing.T) {
+	inPilotTrial(t, "switched off before the hook took it", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(time.Second)
+		d.questions.mu.Lock()
+		one := d.held[d.who]
+		d.answerItself(t.Context(), d.who, one)
+		uiMust(t, d.auto.ui.setAutopilot("rex:1", d.who, false))
+		d.questions.mu.Unlock()
+		d.never("switched off", hook)
+	})
+	for what, off := range map[string]func(*pilotTrial){
+		"by the agent's switch": func(d *pilotTrial) { uiMust(d.t, d.switchAutopilot(d.who, false)) },
+		"for all agents":        func(d *pilotTrial) { d.writes("") }, // nobody tells the daemon
+		"by the float":          func(d *pilotTrial) { d.opened("q") },
+		"by the float, before Rex is known": func(d *pilotTrial) {
+			d.questions.mu.Lock()
+			d.status = func() wire.Status { return wire.Status{} }
+			d.questions.mu.Unlock()
+			d.opened("q")
+		},
+	} {
+		inPilotTrial(t, "stopped "+what+" while the hook is away", func(t *testing.T, d *pilotTrial) {
+			d.answers("at the end", func() <-chan wire.HookAnswers {
+				hook := d.asksRed("q")
+				time.Sleep(10 * time.Second)
+				return hook
+			}(), redByIt)
+			off(d) // the connection was lost, so Claude doesn't have it
+			hook := d.hooks(t.Context(), "q", recommendsRed)
+			d.silent("back", hook, time.Second)
+			sent := d.picks("q", 1)
+			d.answers("the user's, at once", hook, "Blue")
+			d.confirm("q")
+			uiMust(t, <-sent)
+			d.wantNothingGiven("the user's answer")
+		})
+	}
+	inPilotTrial(t, "not while it's on", func(t *testing.T, d *pilotTrial) {
+		hook := d.asksRed("q")
+		time.Sleep(10 * time.Second)
+		d.answers("at the end", hook, redByIt)
+		d.answers("back", d.hooks(t.Context(), "q", recommendsRed), redByIt)
+	})
+}
+
+func TestAutopilotsWallClock(t *testing.T) {
+	// Go's monotonic clock stands still while the Mac sleeps.
+	if w := newAutopilot(nil, nil, nil).wall(); w != w.Round(0) {
+		t.Errorf("%v has a monotonic reading", w)
+	}
 }
 
 func TestAutopilotClockStartsAgain(t *testing.T) {
