@@ -478,7 +478,7 @@ func TestDashboardAutopilot(t *testing.T) {
 		if got := d.find("a").Ask; got == nil || *got != want {
 			t.Errorf("a clock: %+v, want %+v", got, want)
 		}
-		uiMust(t, d.asks.switchAutopilot(processIn(a), new(false)))
+		uiMust(t, d.asks.switchAutopilot(processIn(a), false))
 		synctest.Wait()
 		want.Ends, want.Answer = 0, ""
 		if got := d.find("a"); got.Autopilot || got.Ask == nil || *got.Ask != want {

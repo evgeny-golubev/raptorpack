@@ -169,15 +169,13 @@ func (u *uiState) autopilot(instance string, who process) (on, switched bool) {
 	return i >= 0 && u.data.Switches[i].On, i >= 0
 }
 
-// setAutopilot removes the switch with nil, and always those of the agents that have ended.
-func (u *uiState) setAutopilot(instance string, who process, on *bool) error {
+// setAutopilot also removes the switches of the agents that have ended.
+func (u *uiState) setAutopilot(instance string, who process, on bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.follow(instance)
 	u.data.Switches = slices.DeleteFunc(u.data.Switches, func(s uiSwitch) bool { return s.process() == who || ended(s.process()) })
-	if on != nil {
-		u.data.Switches = append(u.data.Switches, uiSwitch{who.Block, who.Agent.Kind, who.Agent.PID, who.Agent.Started, *on})
-	}
+	u.data.Switches = append(u.data.Switches, uiSwitch{who.Block, who.Agent.Kind, who.Agent.PID, who.Agent.Started, on})
 	return u.save()
 }
 

@@ -412,9 +412,9 @@ func TestFollowAutopilot(t *testing.T) {
 			}
 		}
 		wants("on for all", true, "a b")
-		uiMust(t, f.asks.switchAutopilot(processIn(a), new(false)))
+		uiMust(t, f.asks.switchAutopilot(processIn(a), false))
 		wants("off for the shown one", false, "b")
-		uiMust(t, f.asks.switchAutopilot(processIn(a), nil))
+		uiMust(t, f.asks.switchAutopilot(processIn(a), true))
 		followWait(sendEvery)
 		wants("on again", true, "a b")
 

@@ -166,7 +166,7 @@ func TestUIStateOfAutopilot(t *testing.T) {
 		}
 	}
 	wants("at first", "rex:1", who, false, false)
-	uiMust(t, u.setAutopilot("rex:1", over, new(true)), u.setAutopilot("rex:1", who, new(false)), u.setAutopilot("rex:1", who, new(true)))
+	uiMust(t, u.setAutopilot("rex:1", over, true), u.setAutopilot("rex:1", who, false), u.setAutopilot("rex:1", who, true))
 
 	u = uiLoad(t, path)
 	wants("after a restart", "rex:1", who, true, true)
@@ -175,10 +175,8 @@ func TestUIStateOfAutopilot(t *testing.T) {
 	if len(u.data.Switches) != 1 || len(u.panes("rex:1")) != 1 {
 		t.Errorf("ui.json has %+v", u.data)
 	}
-	uiMust(t, u.setAutopilot("rex:1", who, new(false)))
+	uiMust(t, u.setAutopilot("rex:1", who, false))
 	wants("switched off", "rex:1", who, false, true)
-	uiMust(t, u.setAutopilot("rex:1", who, nil))
-	wants("cleared", "rex:1", who, false, false)
-	uiMust(t, u.setAutopilot("rex:1", who, new(true)), u.setPondClosed("rex:2", "tab:1", true))
+	uiMust(t, u.setAutopilot("rex:1", who, true), u.setPondClosed("rex:2", "tab:1", true))
 	wants("after another Rex Server came", "rex:1", who, false, false)
 }

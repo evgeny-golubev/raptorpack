@@ -20,10 +20,8 @@ const questionFormPrefix = "Question "
 func (q *questions) handleAsk(s *server, h *hubs, asAgent func(context.Context, talker) (string, error)) {
 	h.talk.serve(s, map[string]talkMethod{
 		wire.MethodQuestionAsk: taking(func(ctx context.Context, who talker, p wire.QuestionAsk) (any, error) {
-			if by, err := asAgent(ctx, who); err != nil {
+			if err := notAnAgent(ctx, asAgent, who, "only the user may answer this question, so nothing was opened"); err != nil {
 				return nil, err
-			} else if by != "" {
-				return nil, errors.New("only the user may answer this question, so nothing was opened")
 			}
 			shown, err := q.show(p.ID)
 			if err != nil {

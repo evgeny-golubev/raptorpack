@@ -123,12 +123,22 @@ func (d *pilotTrial) hooks(ctx context.Context, id string, asked []wire.Question
 	return got
 }
 
+// clockOf is the clock of this agent's question, or nil.
+func (q *questions) clockOf(who process) *clock {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if one := q.held[who]; one != nil {
+		return one.clock
+	}
+	return nil
+}
+
 // clockIs checks what is left of the clock, or that none runs with 0.
 func (d *pilotTrial) clockIs(what string, want time.Duration) {
 	d.t.Helper()
 	synctest.Wait()
 	left := time.Duration(0)
-	if c := d.autopilotOf(d.who).clock; c != nil {
+	if c := d.clockOf(d.who); c != nil {
 		left = time.Until(c.ends)
 	}
 	if left != want {
@@ -190,7 +200,7 @@ func TestAutopilotAnswers(t *testing.T) {
 		synctest.Wait()
 		hook := d.asksRed("q")
 		d.clockIs("asked", 10*time.Second)
-		if got := d.autopilotOf(d.who).clock.short; !slices.Equal(got, []string{"Red"}) {
+		if got := d.clockOf(d.who).short; !slices.Equal(got, []string{"Red"}) {
 			t.Errorf("the panels show %q", got)
 		}
 		started := told.Load()
@@ -248,7 +258,7 @@ func TestAutopilotForThePanels(t *testing.T) {
 		wants("no recommendation for one", time.Now().Unix()+10, "decides itself")
 		d.focus(true)
 		wants("the user came", 0, "")
-		uiMust(t, d.switchAutopilot(d.who, nil))
+		uiMust(t, d.switchAutopilot(d.who, true))
 		d.focus(false)
 		d.hooks(t.Context(), "both", append(slices.Clone(secretChoice[1:]), recommendsRed...))
 		wants("two answers", time.Now().Unix()+10, "Red; Red")
@@ -317,7 +327,7 @@ func TestAutopilotSwitches(t *testing.T) {
 		d.writes("")
 		hook := d.asksRed("q")
 		time.Sleep(3300 * time.Millisecond)
-		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		uiMust(t, d.switchAutopilot(d.who, true))
 		d.clockIs("switched on", 10*time.Second)
 		d.isOn("switched on", true)
 		time.Sleep(10 * time.Second)
@@ -326,15 +336,15 @@ func TestAutopilotSwitches(t *testing.T) {
 	inPilotTrial(t, "the agent's own switch off", func(t *testing.T, d *pilotTrial) {
 		hook := d.asksRed("q")
 		time.Sleep(9900 * time.Millisecond)
-		uiMust(t, d.switchAutopilot(d.who, new(false)))
+		uiMust(t, d.switchAutopilot(d.who, false))
 		d.isOn("switched off", false)
 		d.never("switched off", hook)
-		uiMust(t, d.switchAutopilot(d.who, nil))
-		d.isOn("cleared", true)
-		d.clockIs("cleared", 10*time.Second)
+		uiMust(t, d.switchAutopilot(d.who, true))
+		d.isOn("on again", true)
+		d.clockIs("on again", 10*time.Second)
 	})
 	inPilotTrial(t, "of another process", func(t *testing.T, d *pilotTrial) {
-		uiMust(t, d.switchAutopilot(claude(2), new(false)))
+		uiMust(t, d.switchAutopilot(claude(2), false))
 		d.asksRed("q")
 		d.clockIs("asked", 10*time.Second)
 		if codex := (process{Agent: agent.Identity{Kind: agent.Codex}}); d.autopilotOf(codex).on {
@@ -357,7 +367,7 @@ func TestAutopilotSwitches(t *testing.T) {
 	})
 	inPilotTrial(t, "a broken file", func(t *testing.T, d *pilotTrial) {
 		hook := d.asksRed("q")
-		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		uiMust(t, d.switchAutopilot(d.who, true))
 		time.Sleep(9900 * time.Millisecond)
 		d.writes(pilotAll + "autopilot.seconds = 1\n")
 		d.silent("broken", hook, time.Second)
@@ -365,7 +375,7 @@ func TestAutopilotSwitches(t *testing.T) {
 		d.isOn("broken", false)
 	})
 	var none *questions
-	if got := none.autopilotOf(claude(1)); got.on || got.clock != nil || newQuestions(nil, nil).autopilotOf(claude(1)).on {
+	if got := none.autopilotOf(claude(1)); got.on || got.given != nil || newQuestions(nil, nil).autopilotOf(claude(1)).on {
 		t.Errorf("without questions: %+v", got)
 	}
 }
@@ -383,13 +393,13 @@ func TestUserTakesOver(t *testing.T) {
 		if on, switched := uiLoad(t, d.auto.ui.path).autopilot("rex:1", d.who); on || !switched {
 			t.Error("a new daemon doesn't know that it's off")
 		}
-		uiMust(t, d.switchAutopilot(d.who, new(true)))
+		uiMust(t, d.switchAutopilot(d.who, true))
 		d.never("switched on again", hook)
 		d.opened("q")
 		d.isOn("opened again", true)
 	})
 	inPilotTrial(t, "before the first connection to Rex", func(t *testing.T, d *pilotTrial) {
-		uiMust(t, d.auto.ui.addPane("rex:1", "block:9", uiPane{Label: "Sidecar: api"}), d.switchAutopilot(claude(2), new(true)))
+		uiMust(t, d.auto.ui.addPane("rex:1", "block:9", uiPane{Label: "Sidecar: api"}), d.switchAutopilot(claude(2), true))
 		before, err := os.ReadFile(d.auto.ui.path)
 		uiMust(t, err)
 		d.questions.mu.Lock()
@@ -632,11 +642,11 @@ func TestQuestionFloatStopsAutopilot(t *testing.T) {
 		return d.asks(from, wire.MethodQuestionAsk, wire.QuestionAsk{QuestionName: wire.QuestionName{ID: "q"}}, nil)
 	}
 	wantRefused(t, "an agent", ask(d.claude), wire.CodeFailed, "only the user")
-	if q.autopilotOf(claude(1)).clock == nil {
+	if q.clockOf(claude(1)) == nil {
 		t.Error("an agent stopped the clock")
 	}
 	uiMust(t, ask(d.shell))
-	if got := q.autopilotOf(claude(1)); got.on || got.clock != nil {
+	if got := q.autopilotOf(claude(1)); got.on || q.clockOf(claude(1)) != nil {
 		t.Errorf("after the user opened the float: %+v", got)
 	}
 }
@@ -685,6 +695,11 @@ func TestSwitchAutopilot(t *testing.T) {
 	isOn("refused", false)
 	uiMust(t, allowed(d.shell))
 
+	writes(pilotAll)
+	uiMust(t, flips(d.shell, d.claude.block, nil))
+	isOn("toggled when all are on", false)
+	writes("")
+
 	for _, c := range []struct {
 		what string
 		on   *bool
@@ -693,11 +708,6 @@ func TestSwitchAutopilot(t *testing.T) {
 		uiMust(t, flips(d.shell, d.claude.block, c.on))
 		isOn(c.what, c.want)
 	}
-
-	uiMust(t, q.switchAutopilot(who, nil))
-	writes(pilotAll)
-	uiMust(t, flips(d.shell, d.claude.block, nil))
-	isOn("toggled when all are on", false)
 
 	uiMust(t, flips(d.shell, d.claude.block, new(true)))
 	writes("[broken\n")

@@ -109,14 +109,21 @@ func (q *questions) handle(s *server, t *talk, asAgent func(context.Context, tal
 	})
 	t.serve(s, map[string]talkMethod{
 		wire.MethodQuestionAnswer: taking(func(ctx context.Context, who talker, p wire.QuestionAnswer) (any, error) {
-			if by, err := asAgent(ctx, who); err != nil {
+			if err := notAnAgent(ctx, asAgent, who, "only the user may answer this question, so nothing was sent"); err != nil {
 				return nil, err
-			} else if by != "" {
-				return nil, errors.New("only the user may answer this question, so nothing was sent")
 			}
 			return nil, q.answer(ctx, p)
 		}),
 	})
+}
+
+// notAnAgent refuses an agent that calls, for this reason.
+func notAnAgent(ctx context.Context, asAgent func(context.Context, talker) (string, error), who talker, why string) error {
+	by, err := asAgent(ctx, who)
+	if err == nil && by != "" {
+		err = errors.New(why)
+	}
+	return err
 }
 
 // startOf is when a hook's process started. That tells which of two questions is the newer

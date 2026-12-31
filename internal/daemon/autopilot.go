@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -66,7 +65,6 @@ func newAutopilot(s *settings, ui *uiState, log *slog.Logger) *autopilot {
 // autopilotShown is what the panels show of an agent's Autopilot.
 type autopilotShown struct {
 	on    bool
-	clock *clock // nil while none runs
 	given []sessiontab.Given
 }
 
@@ -79,19 +77,12 @@ func (q *questions) autopilotOf(who process) autopilotShown {
 	defer q.mu.Unlock()
 	shown := autopilotShown{given: slices.Clone(q.auto.given[who])}
 	_, shown.on = q.autopilotOn(who)
-	if one := q.held[who]; one != nil && one.state == wire.QuestionOpen && !one.lost {
-		shown.clock = one.clock
-	}
 	return shown
 }
 
 func (q *questions) handleAutopilot(s *server, t *talk, asAgent func(context.Context, talker) (string, error)) {
 	userOnly := func(ctx context.Context, who talker) error {
-		by, err := asAgent(ctx, who)
-		if err == nil && by != "" {
-			err = errors.New("only the user may change Autopilot, so nothing was changed")
-		}
-		return err
+		return notAnAgent(ctx, asAgent, who, "only the user may change Autopilot, so nothing was changed")
 	}
 	t.serve(s, map[string]talkMethod{
 		wire.MethodQuestionAutopilot: taking(func(ctx context.Context, who talker, p wire.QuestionAutopilot) (any, error) {
@@ -127,12 +118,11 @@ func (q *questions) userSwitches(p wire.QuestionAutopilot) error {
 	if _, err := q.auto.settings.autopilot(); on && err != nil {
 		return fmt.Errorf("the settings file has an error, and Autopilot stays off until that is fixed: %w", err)
 	}
-	return q.switchAutopilot(who, &on)
+	return q.switchAutopilot(who, on)
 }
 
-// switchAutopilot saves the user's switch for this agent. With nil the setting for all
-// agents counts again.
-func (q *questions) switchAutopilot(who process, on *bool) error {
+// switchAutopilot saves the user's switch for this agent.
+func (q *questions) switchAutopilot(who process, on bool) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	instance := q.status().Rex.InstanceID
@@ -312,7 +302,7 @@ func (q *questions) takeOver(who process, one *question) {
 	// Before the first connection to Rex, a save would empty ui.json.
 	instance := q.status().Rex.InstanceID
 	if _, on := q.autopilotOn(who); on && instance != "" {
-		if err := q.auto.ui.setAutopilot(instance, who, new(false)); err != nil {
+		if err := q.auto.ui.setAutopilot(instance, who, false); err != nil {
 			q.auto.log.Warn("ui.json not saved", "pane", who.Block, "err", err)
 		}
 	}
