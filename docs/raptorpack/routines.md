@@ -11,7 +11,7 @@ want, a schedule. RaptorPack starts the agent for you and keeps the answers.
 [Command line](#command-line) · [Agents and routines](#agents-and-routines) ·
 [Permissions](#permissions) · [Limits](#limits)
 
-![The Dashboard's Routines page with made-up data. Left: four routines by folder. Right: the prompt, folder, agent, schedule and next start of "Dependency check", and its last four runs with their answers, one of them failed](../routines.png)
+![The Dashboard's Routines page with made-up data. Left: four routines by folder. Right: the prompt, folder, agent, schedule and next start of "Dependency check", its result, and its last four runs: two with their results, one failed and one that ended without a result](../routines.png)
 
 ## Your first routine
 

@@ -169,7 +169,7 @@ close it, it stays closed until the tab has no agent. To open or close it
 yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
-![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, ROUTINES with three routines, the last turn, CHAT with a held request, the LOG, and a last row with the keys. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
+![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents, an external codex run with its stage and an agy run with its result, OPEN with a question of Claude and the countdown of Autopilot, ROUTINES with three routines, the running turn, CHAT with a held request, the LOG, and a last row with the keys. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
 
 **Session** is the first tab. The top line has the time, the repository and
 how many agents need you, have failed, work, are done or are idle. Below it are
@@ -431,7 +431,7 @@ the options.
 Every agent in Rex on one screen, the ones that need you first. It looks and works
 like the sidecar. Pick an agent and press `Enter` to go to it.
 
-![The Agent Dashboard with made-up data. Left: TABS with three tabs, and ROUTINES with four routines. Right: the cards of the selected tab's agents, agy-1 that needs you, codex-1 that works and claude-1 that asks you something, then CHAT with a held request, and LAST ACTIVITY](docs/dashboard.png)
+![The Agent Dashboard with made-up data. Left: TABS with three tabs, and ROUTINES with four routines. Right: the cards of the selected tab's agents, agy-1 that needs you, claude-1 that asks you something while Autopilot counts down, and codex-1 with the stage of its work, then CHAT with a held request, and LAST ACTIVITY](docs/dashboard.png)
 
 Open it with **RaptorPack: Agent Dashboard** in the palette,
 `raptorpack dashboard`, `Cmd+Ctrl+Alt+Shift+D`, or `Dashboard ↗` in the
@@ -479,6 +479,8 @@ Its own dialog stays open in its pane, and the first answer wins.
   the pane instead.
 
 A float then asks one question at a time:
+
+![The float with a made-up question of Claude: "Should VIP20 work on sale items?" with three options, the first one recommended, and "Type something else"](docs/question.png)
 
 | Key | What it does |
 | --- | --- |
