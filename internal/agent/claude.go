@@ -28,7 +28,9 @@ type claudeSession struct {
 	Cwd       string  `json:"cwd"`
 	Name      string  `json:"name"`
 	Status    string  `json:"status"`
-	StartedAt float64 `json:"startedAt"` // milliseconds
+	StartedAt float64 `json:"startedAt"`   // milliseconds
+	Job       string  `json:"jobId"`       // on a background process
+	Parked    string  `json:"parkedJobId"` // the job that goes on with this one's conversation
 }
 
 // claudeStatusline is the input of the status line, as `raptorpack statusline` or
@@ -59,9 +61,8 @@ type claudeLimit struct {
 }
 
 func (c *claudeAdapter) Session(_ context.Context, p Pane) (*Session, error) {
-	own := filepath.Join(c.paths.Home, ".claude")
 	var failed error
-	for _, dir := range slices.Compact([]string{envPath("CLAUDE_CONFIG_DIR", own), own}) {
+	for _, dir := range claudeDirs(c.paths.Home) {
 		name := strconv.Itoa(p.PID) + ".json"
 		var s claudeSession
 		err := readJSON(filepath.Join(dir, "sessions", name), &s)
@@ -69,6 +70,9 @@ func (c *claudeAdapter) Session(_ context.Context, p Pane) (*Session, error) {
 			err = fmt.Errorf("%s: no session ID", name)
 		}
 		if err == nil {
+			if job, ok := claudeJob(dir, s.Parked); ok {
+				s = job
+			}
 			return claudeRead(dir, s), nil
 		}
 		if failed == nil && !errors.Is(err, fs.ErrNotExist) {
@@ -76,6 +80,60 @@ func (c *claudeAdapter) Session(_ context.Context, p Pane) (*Session, error) {
 		}
 	}
 	return nil, failed
+}
+
+func claudeDirs(home string) []string {
+	own := filepath.Join(home, ".claude")
+	return slices.Compact([]string{envPath("CLAUDE_CONFIG_DIR", own), own})
+}
+
+// claudeSessions are those that running Claudes wrote, by PID.
+func claudeSessions(dir string) map[int]claudeSession {
+	all := map[int]claudeSession{}
+	files, _ := os.ReadDir(filepath.Join(dir, "sessions"))
+	for _, file := range files {
+		name, isJSON := strings.CutSuffix(file.Name(), ".json")
+		pid, err := strconv.Atoi(name)
+		var s claudeSession
+		if isJSON && err == nil && readJSON(filepath.Join(dir, "sessions", file.Name()), &s) == nil {
+			all[pid] = s
+		}
+	}
+	return all
+}
+
+// claudeJob is the session of a background job. It has a transcript of its own, and the one
+// in the pane stops in the middle of its turn.
+func claudeJob(dir, job string) (claudeSession, bool) {
+	var found claudeSession
+	if !ValidID(job) {
+		return found, false
+	}
+	for _, s := range claudeSessions(dir) {
+		if s.Job == job && ValidID(s.ID) && s.StartedAt >= found.StartedAt {
+			found = s
+		}
+	}
+	if found.ID == "" { // its process ended
+		_ = readJSON(filepath.Join(dir, "jobs", job, "state.json"), &found)
+	}
+	return found, ValidID(found.ID)
+}
+
+// ClaudeInPane is the Claude whose conversation the background process pid goes on with, or 0.
+func ClaudeInPane(home string, pid int) int {
+	for _, dir := range claudeDirs(home) {
+		var own claudeSession
+		if readJSON(filepath.Join(dir, "sessions", strconv.Itoa(pid)+".json"), &own) != nil || own.Job == "" {
+			continue
+		}
+		for pane, s := range claudeSessions(dir) {
+			if s.Parked == own.Job {
+				return pane
+			}
+		}
+	}
+	return 0
 }
 
 func claudeRead(dir string, s claudeSession) *Session {

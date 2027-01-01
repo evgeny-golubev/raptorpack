@@ -1909,6 +1909,12 @@ processes above it: the nearest agent there. Its kind, PID and start time must b
 those that the daemon found in the pane. When the nearest agent is of another
 kind, an agent runs another one's hooks, and the call is ignored.
 
+**Claude in the background.** Claude Code can go on with a pane's conversation in a
+background process, which writes another transcript and runs the hooks. The pane's file in
+`~/.claude/sessions` then has the job in `parkedJobId`, and the process's own has it in
+`jobId`. So the panels read the job's session, and a hook that the job called counts as the
+pane's.
+
 **Subagents.** A hook call made by a subagent is ignored, or it would take its
 parent's messages or tell its own session: Claude sends `agent_id` (its `agent_type`
 is also set for `claude --agent`), Codex `agent_id` or `agent_type`, and agy a

@@ -51,6 +51,8 @@ when you're away, and see how each handed-off task ended.
 
 - A quick `Enter` right after `↑` or `↓` in the sidecar could go to the agent that was selected
   before.
+- When Claude went on with a conversation in the background, the panels stopped at that
+  moment, with a turn that never ended, and messages no longer reached it.
 
 The ideas come from [agterm-hub](https://github.com/umputun/agterm-hub) (MIT). No code was
 copied. 2.9 needs Rex Server 1.1 or later, as 2.8.0 does.

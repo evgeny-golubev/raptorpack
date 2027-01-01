@@ -74,6 +74,38 @@ func TestClaudeSession(t *testing.T) {
 	}
 }
 
+// Claude can go on with a pane's conversation in a background process.
+func TestClaudeInBackground(t *testing.T) {
+	a, config := claudeTest(t)
+	old, moved := filepath.Join(config, "projects", "-src-app", "old.jsonl"), filepath.Join(config, "projects", "-src-app", "new.jsonl")
+	testWrite(t, old, "")
+	testWrite(t, moved, "")
+	check := func(what, id, path string, state State) {
+		t.Helper()
+		if s := claudeGet(t, a, 42); s.ID != id || s.Transcript != path || s.State != state {
+			t.Errorf("%s: got %+v", what, s)
+		}
+	}
+	testWrite(t, config+"/sessions/42.json", `{"sessionId":"old","cwd":"/src/app","status":"busy","parkedJobId":"j1"}`)
+	check("the job isn't known", "old", old, Working)
+	testWrite(t, config+"/jobs/j1/state.json", `{"sessionId":"new","cwd":"/src/app","state":"done"}`)
+	check("its process ended", "new", moved, Unknown)
+	testWrite(t, config+"/sessions/7.json", `{"sessionId":"other","cwd":"/src/app","status":"busy","jobId":"j2"}`)
+	testWrite(t, config+"/sessions/8.json", `{"sessionId":"new","cwd":"/src/app","status":"idle","jobId":"j1"}`)
+	check("it runs", "new", moved, Idle)
+
+	home := filepath.Dir(config)
+	for pid, want := range map[int]int{8: 42, 7: 0, 42: 0, 99: 0} {
+		if got := ClaudeInPane(home, pid); got != want {
+			t.Errorf("process %d: in the pane is %d, want %d", pid, got, want)
+		}
+	}
+	testWrite(t, config+"/sessions/42.json", `{"sessionId":"old","cwd":"/src/app","status":"busy"}`)
+	check("the pane has it back", "old", old, Working)
+	testWrite(t, config+"/sessions/42.json", `{"sessionId":"old","cwd":"/src/app","status":"busy","parkedJobId":"../j1"}`)
+	check("no ID of a job", "old", old, Working)
+}
+
 func TestClaudeState(t *testing.T) {
 	a, config := claudeTest(t)
 	for status, want := range map[string]State{`"busy"`: Working, `"idle"`: Idle, `"waiting"`: Unknown, `"other"`: Unknown, `null`: Unknown, `7`: Unknown} {

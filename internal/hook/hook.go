@@ -211,13 +211,20 @@ func (h *Hook) caller(ctx context.Context, kind agent.Kind, event string) (wire.
 	if err != nil {
 		return wire.HookCall{}, err
 	}
+	home, _ := os.UserHomeDir()
 	var above []rex.Proc
 	for pid := os.Getppid(); len(above) < len(running); {
 		p, ok := running[pid]
 		if !ok {
 			break
 		}
-		above = append(above, rex.Proc{PID: pid, Argv0: p.Argv0})
+		proc := rex.Proc{PID: pid, Argv0: p.Argv0}
+		if kind == agent.Claude {
+			if pane := agent.ClaudeInPane(home, pid); pane != 0 {
+				proc = rex.Proc{PID: pane, Argv0: running[pane].Argv0}
+			}
+		}
+		above = append(above, proc)
 		pid = p.Parent
 	}
 	id, _ := agent.Detect(rex.Process{Ancestors: above})

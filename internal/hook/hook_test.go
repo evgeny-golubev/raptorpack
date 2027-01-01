@@ -390,3 +390,37 @@ func TestWithTheDaemon(t *testing.T) {
 }
 
 var eventually = testenv.Eventually
+
+// The background process that goes on with a pane's conversation runs the hooks.
+func TestHookInBackground(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	sessions := filepath.Join(home, ".claude", "sessions")
+	if err := os.MkdirAll(sessions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for pid, text := range map[int]string{os.Getpid(): `{"sessionId":"new","jobId":"j1"}`, 4242: `{"sessionId":"old","parkedJobId":"j1"}`} {
+		if err := os.WriteFile(filepath.Join(sessions, fmt.Sprintf("%d.json", pid)), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHook("", "{}", "", io.Discard, io.Discard)
+	background := listed(os.Getpid(), started, "claude bg-spare")
+	for _, c := range []struct {
+		what, pane string
+		want       int
+	}{{"the pane's Claude runs", "claude", 4242}, {"it ended", "", 0}} {
+		h.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
+			all, err := background(ctx, pid)
+			if c.pane != "" {
+				all[4242] = agent.Process{Parent: 1, Started: 50, Argv0: c.pane}
+			}
+			return all, err
+		}
+		call, err := h.caller(t.Context(), agent.Claude, "post-tool")
+		if call.PID != c.want || (err == nil) != (c.want != 0) || c.want != 0 && call.Started != 50 {
+			t.Errorf("%s: got %+v, %v", c.what, call, err)
+		}
+	}
+}
