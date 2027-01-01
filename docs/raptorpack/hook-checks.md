@@ -295,9 +295,9 @@ a plugin folder that no list has.
 | Claude Code | 10 quick wake-ups | 2.1.348 | 2026-12-16 | passed, 10 of 10 |
 | Claude Code | `/restart` | 2.1.348 | 2026-12-16 | passed |
 | Claude Code | An idle hour | 2.1.348 | 2026-12-16 | passed |
-| Claude Code | A question from a panel | 2.1.358 | 2026-12-31 | passed with a hook of the same output, not with ours |
-| Claude Code | A question in the terminal, and `Esc` there | 2.1.358 | 2026-12-31 | checked what Claude's hooks do, not our float, see below |
-| Claude Code | Autopilot | | | not checked |
+| Claude Code | A question from a panel | 2.1.358 | 2027-01-01 | passed from the sidecar and the Dashboard, also with three questions, several options and a typed answer |
+| Claude Code | A question in the terminal, and `Esc` there | 2.1.358 | 2027-01-01 | passed. The float closed both times |
+| Claude Code | Autopilot | 2.1.358 | 2027-01-01 | passed. It answered after 10 seconds, and an open float stopped it |
 | Claude Code | A question in a Claude that was open during `setup` | | | not checked |
 | Codex with `--no-daemon` | Before the first prompt | 0.178.0 | 2026-12-17 | with its pane focused nothing came until the first prompt, then it arrived through `codex queue`. Whether Codex answered wasn't noted |
 | Codex with `--no-daemon` | Idle | 0.178.0 | 2026-12-17 | arrives through `codex queue`, also while focused. Whether Codex answered wasn't noted |
@@ -347,6 +347,8 @@ How a hook can answer Claude's question, on 2026-12-31:
 - **After `Esc`** no hook runs at all: not `PostToolUse`, `PostToolUseFailure` or `Stop`. Only
   the transcript tells.
 - The input of `PermissionRequest` has no `tool_use_id`.
+- **The transcript gets the question only with its answer.** While the dialog is open, its call
+  isn't there yet (2027-01-01).
 
 ### Codex 0.178.0
 
