@@ -279,15 +279,22 @@ func TestTranscriptEndsAQuestion(t *testing.T) {
 		time.Sleep(soon)
 		d.wantOver("Esc", "q", hook)
 	})
-	inQuestionTrial(t, "Esc before the first look", func(_ *testing.T, d *questionTrial) {
+	inQuestionTrial(t, "answered before the first look", func(_ *testing.T, d *questionTrial) {
 		hook := d.asks("q")
 		time.Sleep(500 * time.Millisecond)
 		d.records(callOf("a", plainColour), resultOf("a"))
 		time.Sleep(700 * time.Millisecond)
-		d.wants("the turn goes on", "q", wire.QuestionOpen)
-		d.records(interrupts)
+		d.wantOver("the turn goes on", "q", hook)
+	})
+	inQuestionTrial(t, "other or earlier calls", func(_ *testing.T, d *questionTrial) {
+		d.records(callOf("a", plainColour), resultOf("a"))
 		time.Sleep(soon)
-		d.wantOver("Esc", "q", hook)
+		d.asks("q")
+		time.Sleep(soon)
+		d.wants("the same texts before it", "q", wire.QuestionOpen)
+		d.records(callOf("b", asksColour), resultOf("b"))
+		time.Sleep(soon)
+		d.wants("other texts after it", "q", wire.QuestionOpen)
 	})
 	inQuestionTrial(t, "Esc in the second of the question", func(_ *testing.T, d *questionTrial) {
 		hook := d.asks("q")

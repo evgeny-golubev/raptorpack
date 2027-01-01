@@ -88,6 +88,7 @@ type State struct {
 	TeammateReport map[string]int64  `json:"teammate_report,omitempty"`
 	TeammateDone   map[string]int64  `json:"teammate_done,omitempty"`
 	LocalCommand   bool              `json:"local_command,omitempty"`
+	LastAsked      Asked             `json:"last_asked,omitzero"`
 
 	// Codex only: the latest activity of each subagent, by thread ID.
 	SubagentStatus map[string]string `json:"subagent_status,omitempty"`
@@ -96,6 +97,12 @@ type State struct {
 	// each subagent.
 	AgyPending []Tool            `json:"agy_pending,omitempty"`
 	AgyRoles   map[string]string `json:"agy_roles,omitempty"`
+}
+
+// Asked is an AskUserQuestion call that has its result.
+type Asked struct {
+	Questions []Question `json:"questions,omitempty"`
+	Done      int64      `json:"done,omitempty"`
 }
 
 type Prompt struct {

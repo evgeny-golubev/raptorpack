@@ -419,7 +419,7 @@ func (q *questions) run(ctx context.Context) {
 }
 
 // look gives the open questions, for which the next look is needed, with whether the
-// transcript could be read and doesn't tell that they are over.
+// transcript could be read and has their call open.
 func (q *questions) look(ctx context.Context) map[*question]bool {
 	open := map[*question]process{}
 	q.mu.Lock()
@@ -446,7 +446,7 @@ func (q *questions) look(ctx context.Context) map[*question]bool {
 		}
 		read := r.read(ctx, q.transcriptOf(ctx, who))
 		over := read && r.over(one)
-		looked[one] = read && !over
+		looked[one] = read && !over && r.seen != nil
 		if over {
 			q.mu.Lock()
 			q.end(one)
@@ -504,7 +504,8 @@ func (r *reading) over(one *question) bool {
 	switch {
 	case !isOpen(state, one.texts):
 		at, _ := time.Parse(time.RFC3339, state.At)
-		return r.seen != nil || turn.At > one.asked || turn.MS != nil && at.Unix() > one.asked ||
+		return r.seen != nil || state.LastAsked.Done >= one.asked && sameTexts(state.LastAsked.Questions, one.texts) ||
+			turn.At > one.asked || turn.MS != nil && at.Unix() > one.asked ||
 			turn.Stopped && turn.At+*turn.MS/1000 >= one.asked // also after Esc in the same second
 	case r.seen != state:
 		r.seen, r.turn = state, turn.MS
@@ -516,11 +517,13 @@ func (r *reading) over(one *question) bool {
 func isOpen(state *transcript.State, asked []wire.Question) bool {
 	for id := range state.Waiting {
 		tool := state.Tools[id]
-		if tool.Name == askTool && slices.EqualFunc(tool.Input.Questions, asked, func(a transcript.Question, b wire.Question) bool {
-			return a.Question == b.Text
-		}) {
+		if tool.Name == askTool && sameTexts(tool.Input.Questions, asked) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameTexts(call []transcript.Question, asked []wire.Question) bool {
+	return slices.EqualFunc(call, asked, func(a transcript.Question, b wire.Question) bool { return a.Question == b.Text })
 }

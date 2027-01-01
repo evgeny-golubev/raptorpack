@@ -1013,8 +1013,8 @@ A held question ends with the first of these:
   10 seconds the answer failed, and the question is open again.
 - `PostToolUse` of an `AskUserQuestion` of the same process. Other tools can run beside it, so
   theirs doesn't count.
-- The transcript: the call with the same texts was open and is gone, or a prompt or the
-  end of a turn came after the question. After `Esc` only this tells, since no hook runs then.
+- The transcript: the call with the same texts was open and is gone, or got its result after
+  the question came, or a prompt or the end of a turn came after the question. After `Esc` only this tells, since no hook runs then.
 - A newer question of the process, or the end of the process.
 
 When its hook is gone for 10 seconds, the panels drop the question. It's open again if the
@@ -1068,8 +1068,8 @@ Autopilot off. The question is then the user's too.
 - The clocks are only in memory. They start again from the full wait after a restart of the
   daemon, after a change of `autopilot.seconds`, and when more than 10 seconds of wall clock
   passed between two looks, as after the Mac slept.
-- It answers only when the transcript was just read to its end and doesn't say that the
-  question is over. Without a readable transcript the time runs out and nothing is sent.
+- It answers only when the transcript was just read to its end and has the question's call
+  open. Otherwise the time runs out and nothing is sent.
 - The answers it gave are in LOG, the last 50 of each agent, until the daemon restarts.
 
 **Who may switch it.** `question autopilot`, `question ask`, `question answer` and `settings

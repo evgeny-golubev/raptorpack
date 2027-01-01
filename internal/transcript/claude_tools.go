@@ -160,6 +160,9 @@ func (p claudeParser) toolResult(s *State, r *claudeRecord, item claudeItem) {
 	}
 	delete(s.Tools, item.ToolUseID)
 	delete(s.Waiting, item.ToolUseID)
+	if tool.Name == "AskUserQuestion" {
+		s.LastAsked = Asked{Questions: tool.Input.Questions, Done: s.now()}
+	}
 
 	in, result := tool.Input, r.ToolUseResult
 	task := result.BackgroundTaskID

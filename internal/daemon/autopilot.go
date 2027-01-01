@@ -177,8 +177,8 @@ func (q *questions) stillAllowed(who process, one *question) bool {
 }
 
 // clocks starts and stops the clocks, and answers the questions whose time is up. It
-// returns when to look again. current has the questions that the transcript just told to
-// be open.
+// returns when to look again. current has the questions whose call the transcript just had
+// open.
 func (q *questions) clocks(ctx context.Context, current map[*question]bool) time.Duration {
 	q.mu.Lock()
 	defer q.mu.Unlock()

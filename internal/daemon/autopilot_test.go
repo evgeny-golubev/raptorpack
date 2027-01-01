@@ -234,6 +234,7 @@ func TestAutopilotAnswers(t *testing.T) {
 		}
 	})
 	inPilotTrial(t, "without a recommendation", func(t *testing.T, d *pilotTrial) {
+		d.records(callOf("q", plainColour))
 		hook := d.hooks(t.Context(), "q", plainColour)
 		time.Sleep(10 * time.Second)
 		d.answers("at the end", hook, decideYourself)
@@ -262,6 +263,7 @@ func TestAutopilotForThePanels(t *testing.T) {
 		d.focus(false)
 		d.hooks(t.Context(), "both", append(slices.Clone(secretChoice[1:]), recommendsRed...))
 		wants("two answers", time.Now().Unix()+10, "Red; Red")
+		d.records(callOf("secret", secretChoice))
 		d.hooks(t.Context(), "secret", secretChoice)
 		wants("a credential in one", time.Now().Unix()+10, "TOKEN=••• Red")
 		time.Sleep(10 * time.Second)
@@ -657,6 +659,32 @@ func TestQuestionOverBeforeAutopilot(t *testing.T) {
 		time.Sleep(time.Millisecond)
 		d.wantOver("in the last moment", "q", hook)
 		d.wantNothingGiven("in the last moment")
+	})
+	inPilotTrial(t, "an answer in the terminal while the daemon is down", func(t *testing.T, d *pilotTrial) {
+		ctx, cancel := context.WithCancel(t.Context())
+		asked := time.Now().Unix()
+		d.records(callOf("q", plainColour))
+		d.holds(ctx, "q", asked)
+		time.Sleep(5 * time.Second)
+		cancel()
+		synctest.Wait()
+		d.questions.mu.Lock()
+		clear(d.held)
+		d.questions.mu.Unlock()
+		time.Sleep(soon) // so that the look forgets the question too
+		d.records(resultOf("q"))
+		time.Sleep(5 * time.Second)
+		hook := d.holds(t.Context(), "q", asked)
+		time.Sleep(time.Minute)
+		d.wantOver("the hook is back", "q", hook)
+		d.wantNothingGiven("the hook is back")
+	})
+	inPilotTrial(t, "not in the transcript", func(t *testing.T, d *pilotTrial) {
+		hook := d.hooks(t.Context(), "q", recommendsRed)
+		d.silent("without its call", hook, time.Minute)
+		d.records(callOf("q", recommendsRed))
+		time.Sleep(soon)
+		d.answers("with its call", hook, redByIt)
 	})
 	inPilotTrial(t, "nobody can tell", func(t *testing.T, d *pilotTrial) {
 		hook := d.asksRed("q")
