@@ -3,7 +3,7 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.9.0 — unreleased
+## v2.9.0 — 2027-01-01
 
 Answer Claude's questions from the sidecar and the Dashboard, let Autopilot answer them
 when you're away, and see how each handed-off task ended.
