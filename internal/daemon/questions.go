@@ -419,7 +419,7 @@ func (q *questions) run(ctx context.Context) {
 }
 
 // look gives the open questions, for which the next look is needed, with whether the
-// transcript could be read and has their call open.
+// transcript could be read and doesn't tell that they are over.
 func (q *questions) look(ctx context.Context) map[*question]bool {
 	open := map[*question]process{}
 	q.mu.Lock()
@@ -446,7 +446,7 @@ func (q *questions) look(ctx context.Context) map[*question]bool {
 		}
 		read := r.read(ctx, q.transcriptOf(ctx, who))
 		over := read && r.over(one)
-		looked[one] = read && !over && r.seen != nil
+		looked[one] = read && !over // Claude writes a question's call only with its answer, so it may be missing
 		if over {
 			q.mu.Lock()
 			q.end(one)

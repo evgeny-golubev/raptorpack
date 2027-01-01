@@ -697,10 +697,8 @@ func TestQuestionOverBeforeAutopilot(t *testing.T) {
 	})
 	inPilotTrial(t, "not in the transcript", func(t *testing.T, d *pilotTrial) {
 		hook := d.hooks(t.Context(), "q", recommendsRed)
-		d.silent("without its call", hook, time.Minute)
-		d.records(callOf("q", recommendsRed))
-		time.Sleep(soon)
-		d.answers("with its call", hook, redByIt)
+		time.Sleep(10 * time.Second)
+		d.answers("without its call", hook, redByIt)
 	})
 	inPilotTrial(t, "nobody can tell", func(t *testing.T, d *pilotTrial) {
 		hook := d.asksRed("q")
