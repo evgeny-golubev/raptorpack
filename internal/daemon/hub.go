@@ -69,7 +69,8 @@ type hubs struct {
 	restoredBy time.Time
 	settling   sync.Mutex // also held to change instance and restoredBy, for settledPanes
 
-	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
+	mu    sync.Mutex // held for a whole call or look, so also from a paste to its Enter
+	ended []string   // the runs with a report that settle ended since the last readResults
 }
 
 func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kind]agent.Adapter) *hubs {
@@ -117,7 +118,7 @@ func (h *hubs) run(ctx context.Context) {
 	case <-h.talk.first:
 	case <-time.After(h.talk.patience):
 	}
-	_ = h.readResults(ctx) // notes the runs that may have ended while no daemon looked. An error comes again below
+	_ = h.readResults(ctx) // finds the transcripts of runs that are about to be ended. An error comes again below
 	var cleaned time.Time
 	failure := ""
 	for ctx.Err() == nil {
@@ -200,17 +201,28 @@ type runReport struct {
 	failure string             // the last one logged
 }
 
+// readsReport tells whether the run's result comes from its agent's transcript.
+func readsReport(run hub.Run) bool { return run.Reported && run.Mode == hub.Interactive }
+
 // readResults saves the result of each turn of the interactive runs that were asked for a
 // report. A new prompt takes back the one before. A run that has ended is read once more,
 // for what came after the last look.
 func (h *hubs) readResults(ctx context.Context) error {
+	h.mu.Lock()
+	for _, id := range h.ended {
+		if h.reports[id] == nil { // it ended before any look
+			h.reports[id] = &runReport{}
+		}
+	}
+	h.ended = nil
+	h.mu.Unlock()
 	open, err := h.runs.Open(ctx)
 	if err != nil {
 		return err
 	}
 	going := map[string]bool{}
 	for _, run := range open {
-		if !run.Reported || run.Mode != hub.Interactive {
+		if !readsReport(run) {
 			continue
 		}
 		going[run.ID] = true
@@ -443,6 +455,9 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 		}
 	}
 	end.Result = h.runs.ResultOf(run)
+	if readsReport(run) {
+		h.ended = append(h.ended, run.ID) // before its end is saved, after which its report may be dropped
+	}
 	first, err := h.runs.End(h.ctx, run.ID, end)
 	if err != nil || !first {
 		return err

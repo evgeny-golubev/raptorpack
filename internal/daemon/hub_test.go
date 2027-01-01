@@ -273,6 +273,18 @@ func (d *hubTrial) output(id string) string {
 	return out.Output
 }
 
+// savedTab waits until the conversation knows the tab.
+func (d *hubTrial) savedTab(id string) (tab threads.Tab) {
+	d.t.Helper()
+	eventually(d.t, "the tab", func() bool {
+		var err error
+		tab, err = d.threads.TabOf(d.t.Context(), id)
+		uiMust(d.t, err)
+		return tab.ID != 0
+	})
+	return tab
+}
+
 // file writes what hub-exec would.
 func (d *hubTrial) file(path, text string) {
 	d.t.Helper()
@@ -553,8 +565,8 @@ func TestHubResultAtTheEnd(t *testing.T) {
 		d.wantStatus(id, status)
 		d.wantResult(id, "good", "Fixed.")
 		d.end()
-		if len(d.h.reports) != 0 {
-			t.Errorf("%s: still reads %d transcripts", status, len(d.h.reports))
+		if err := d.h.readResults(t.Context()); err != nil || len(d.h.reports) != 0 {
+			t.Errorf("%s: got %v, and still reads %d transcripts", status, err, len(d.h.reports))
 		}
 	}
 }
@@ -579,6 +591,25 @@ func TestHubResultOfARunThatEndedWithoutADaemon(t *testing.T) {
 		d.serve()
 		d.wantStatus(id, "done")
 		eventually(t, name, func() bool { run := d.gets(id); return run.Result.Kind == kind && !run.NoResult })
+	}
+}
+
+// As when it starts and ends between two looks, or the first look failed.
+func TestHubResultOfARunThatEndedBeforeAnyLook(t *testing.T) {
+	d := newHubTrial(t)
+	d.end()
+	d.h.ctx = t.Context()
+	tab := d.savedTab(d.tab)
+	run := hub.Run{ID: "codex-quick", Tab: tab.ID, Agent: agent.Codex, Mode: hub.Interactive, Task: "x", Started: time.Now().Unix(), Reported: true}
+	uiMust(t, d.h.runs.Add(t.Context(), run))
+	d.exits(run.ID, "done", 0)
+	d.h.mu.Lock()
+	err := d.h.update()
+	d.h.mu.Unlock()
+	uiMust(t, err, d.h.readResults(t.Context()))
+	saved, err := d.h.runs.Get(t.Context(), run.ID)
+	if err != nil || saved.Status != hub.Done || saved.NoResult() || len(d.h.reports) != 0 {
+		t.Errorf("the run is %+v, %v, and %d transcripts are read", saved, err, len(d.h.reports))
 	}
 }
 
@@ -2271,10 +2302,9 @@ func TestHubHalfMoved(t *testing.T) {
 // startsIn starts an agent in the tab web without an opener.
 func (d *hubTrial) startsIn(server wire.RexStatus, p wire.HubStart) (run wire.HubStarted, request int64, err error) {
 	d.t.Helper()
+	tab := d.savedTab(d.h.model.tab(d.other.block).id)
 	d.h.mu.Lock()
 	defer d.h.mu.Unlock()
-	tab, err := d.threads.TabOf(d.t.Context(), d.h.model.tab(d.other.block).id)
-	uiMust(d.t, err)
 	command, err := hubCommand(p)
 	uiMust(d.t, err)
 	session := d.h.model.status().Agents[0].SessionID
