@@ -345,6 +345,22 @@ func TestAutopilotSwitches(t *testing.T) {
 		d.isOn("on again", true)
 		d.clockIs("on again", 10*time.Second)
 	})
+	t.Run("off before the next look", func(t *testing.T) {
+		who := claude(1)
+		pane := wire.AgentPane{BlockID: who.Block, Agent: "claude", PID: who.Agent.PID, Started: who.Agent.Started}
+		q := newPilotAsks(t, nil, func() wire.Status {
+			return wire.Status{Rex: wire.RexStatus{Connected: true, InstanceID: "rex:1"}, Agents: []wire.AgentPane{pane}}
+		})
+		q.held[who] = &question{id: "q", texts: recommendsRed, state: wire.QuestionOpen, hooks: 1}
+		q.clocks(t.Context(), nil)
+		if q.clockOf(who) == nil {
+			t.Fatal("no clock runs")
+		}
+		uiMust(t, q.switchAutopilot(who, false))
+		if q.clockOf(who) != nil {
+			t.Error("the panels still show a clock")
+		}
+	})
 	inPilotTrial(t, "of another process", func(t *testing.T, d *pilotTrial) {
 		uiMust(t, d.switchAutopilot(claude(2), false))
 		d.asksRed("q")

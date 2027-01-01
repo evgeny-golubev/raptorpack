@@ -130,6 +130,9 @@ func (q *questions) switchAutopilot(who process, on bool) error {
 		return errNoRex
 	}
 	err := q.auto.ui.setAutopilot(instance, who, on)
+	if one := q.held[who]; one != nil && !on {
+		one.clock = nil
+	}
 	q.tell()
 	wake(q.woken)
 	return err
