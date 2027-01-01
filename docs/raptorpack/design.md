@@ -986,7 +986,7 @@ a new agent that was working when Rex Server ended fails and isn't started again
 
 ## 2.9: Questions, Autopilot and reports
 
-The plan is `docs/plans/20261231-questions-autopilot-reports.md`. The ideas come from
+The plan is `docs/plans/completed/20261231-questions-autopilot-reports.md`. The ideas come from
 [agterm-hub](https://github.com/umputun/agterm-hub) (MIT). No code was copied.
 
 **The rule.** RaptorPack never answers a question by itself unless the user turned Autopilot
