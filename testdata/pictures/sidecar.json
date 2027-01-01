@@ -1,8 +1,8 @@
 {"schema":1,"kind":"sidecar","seq":0,"heartbeat":0,"rex_link":true,"data":{
   "tab": "checkout",
   "members": [
-    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "idle", "asks": true, "title": "VIP discounts", "name": "claude-1", "used": 41},
-    {"block": "block:2", "agent": "codex", "model": "GPT-5.5", "state": "working", "title": "Shipping fee", "name": "codex-1", "used": 61},
+    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "blocked", "title": "VIP discounts", "name": "claude-1", "used": 41, "autopilot": true},
+    {"block": "block:2", "agent": "codex", "model": "GPT-5.5", "state": "working", "title": "Shipping fee", "name": "codex-1", "used": 61, "stage": {"kind": "implementing", "text": "Caching the rates per zone"}},
     {"block": "block:3", "agent": "agy", "model": "Gemini 4 Neon", "state": "idle", "title": "Rates API", "name": "agy-1", "used": 22, "asked": 1}
   ],
   "selected": "block:1",
@@ -18,6 +18,8 @@
     "held": [{"request": 5, "name": "agy-1", "from": "claude-1", "why": "The rates API needs a key"}]
   },
   "agent": "claude",
+  "autopilot": true,
+  "ask": {"id": "q1", "text": "Should VIP20 work on sale items?", "count": 1, "ends": 1798036328, "answer": "No, full price only"},
   "title": "VIP discounts",
   "model": "Opus 5.5",
   "effort": "high",
@@ -96,14 +98,15 @@
     {"id": "a3", "steps": 5, "start": 1798035690, "last": 1798035790, "type": "general-purpose", "description": "Check rounding rules", "finished": true}
   ],
   "runs": [
-    {"id": "codex-review001", "external": true, "agent": "codex", "kind": "oneshot", "state": "running", "task": "Review rules", "start": 1798036095, "output": "Reading src/checkout/discounts.ts"}
+    {"id": "codex-review001", "external": true, "agent": "codex", "kind": "oneshot", "state": "running", "task": "Review rules", "start": 1798036095, "stage": {"kind": "reviewing", "text": "Reading the discount rules"}},
+    {"id": "agy-docs001", "external": true, "agent": "agy", "kind": "oneshot", "state": "done", "task": "Check the docs", "start": 1798035840, "end": 1798035930, "result": {"kind": "good", "text": "The docs match the new rules"}}
   ],
   "routines": [
-    {"name": "Dependency check", "on": true, "next": "tomorrow 09:00", "state": "done"},
+    {"name": "Dependency check", "on": true, "next": "tomorrow 09:00", "state": "done", "result": {"kind": "bad", "text": "1 problem in cart-tools 2.1.0"}},
     {"name": "Flaky tests", "on": true, "next": "Mon 28 Dec 06:00", "state": "failed", "error": "it reached its time limit"},
     {"name": "Release notes", "on": false, "state": "new", "added_by": "claude-1"}
   ],
-  "turn": {"at": 1798035660, "ms": 446000, "agents": 1, "edits": 2},
+  "turn": {"at": 1798035660, "agents": 1, "edits": 2},
   "tests_passed": 2,
   "log": [
     {"id": 1, "at": 1798035480, "who": "main", "text": "Ask codex-1 and agy-1", "kind": "cmd"},
@@ -115,7 +118,8 @@
     {"id": 7, "at": 1798035960, "who": "main", "text": "read src/checkout/totals.ts", "kind": "explore"},
     {"id": 8, "at": 1798036020, "who": "main", "text": "Edit → src/checkout/summary.tsx"},
     {"id": 9, "at": 1798036020, "who": "gate", "text": "✗ Bash: rm -rf node_modules", "kind": "gate"},
-    {"id": 10, "at": 1798036080, "who": "main", "text": "npm test -- checkout", "kind": "test_ok"}
+    {"id": 10, "at": 1798036080, "who": "main", "text": "npm test -- checkout", "kind": "test_ok"},
+    {"id": 11, "at": 1798036140, "who": "main", "text": "autopilot answered: Show the code to guests too? → Yes"}
   ],
   "settings": [
     {"key": "plugins.changes", "label": "Changes tab", "kind": "bool", "value": true},

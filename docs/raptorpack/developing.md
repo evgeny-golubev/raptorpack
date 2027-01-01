@@ -1142,8 +1142,9 @@ delete the folder that the last command printed, and close the tab.
 ## Pictures
 
 `make pictures` draws the README's pictures, except `docs/header.png`:
-`sidecar.png`, `dashboard.png`, `routines.png`, `pond.png` and `reminders.png`, from made-up data on a
-throwaway Rex Server. No daemon and no agent runs, and nothing asks Google or Apple.
+`sidecar.png`, `dashboard.png`, `question.png`, `routines.png`, `pond.png` and
+`reminders.png`, from made-up data on a throwaway Rex Server. No daemon and no agent runs,
+and nothing asks Google or Apple.
 
 ```sh
 make pictures OUT=/tmp/raptorpack-pictures
@@ -1159,9 +1160,9 @@ Two runs give the same pixels, so a picture that differs from `docs/` shows a ch
 the panels or the data. To change a picture:
 
 1. Edit its data, `testdata/pictures/<name>.json`. It is a snapshot as the daemon writes
-   it, and `reminders.json` is the output of `raptorpack tasks list`. `dashboard.json` is also
-   for `routines.png`, which is in [routines.md](routines.md). Never put real names,
-   paths or messages there. The time in the pictures is `CLOCK` in `tools/pictures.sh`.
+   it, `reminders.json` is the output of `raptorpack tasks list`, and `question.json` that of
+   `raptorpack question show`. `dashboard.json` is also for `routines.png`, which is in
+   [routines.md](routines.md). Never put real names, paths or messages there. The time in the pictures is `CLOCK` in `tools/pictures.sh`.
 2. For the width and height of a pane, the keys pressed before the picture, or the pond's
    step (`RAPTORPACK_TEST_TICK`), change `tools/pictures.sh`. For colours and the font, change
    `tools/pictures.py`.

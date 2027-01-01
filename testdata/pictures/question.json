@@ -1,0 +1,7 @@
+{"id": "q1", "state": "open", "questions": [
+  {"question": "Should VIP20 work on sale items?", "header": "Sale items", "multiSelect": false, "options": [
+    {"label": "No, full price only (Recommended)", "description": "As WELCOME10 does. The cart says why the code has no effect"},
+    {"label": "Yes, on everything", "description": "Some items would then sell below cost"},
+    {"label": "Only with a minimum total", "description": "Needs a new setting in the shop's admin"}
+  ]}
+]}

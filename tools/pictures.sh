@@ -33,10 +33,11 @@ require_rex_1_1 1 >&2
 
 DATA=$ROOT/testdata/pictures
 # A stub in place of the real binary: `tasks` verbs print the made-up
-# Reminders, and nothing asks Apple or Google.
+# Reminders and `question show` the question, and nothing asks Apple or Google.
 cat >"$N/bin/raptorpack" <<STUB
 #!/bin/sh
 [ "\$1" != tasks ] || cat "$DATA/reminders.json"
+[ "\$1 \$2" != "question show" ] || cat "$DATA/question.json"
 STUB
 chmod +x "$N/bin/raptorpack"
 SNAP=$RAPTORPACK_HOME/state/snap
@@ -118,7 +119,7 @@ SIDE=$(open_sidecar "$S" "$shell") || exit 1
 resize "$SIDE" 54 68
 FEED=$(feed_of "$SIDE") || exit 1
 
-capture sidecar "$FEED" "$SIDE" "LOG" session
+capture sidecar "$FEED" "$SIDE" "in 8s" session
 press "$S" "$SIDE" tab
 press "$S" "$SIDE" arrow_right
 press "$S" "$SIDE" arrow_right
@@ -134,6 +135,16 @@ DASH=$(open_block "$S" "$shell" dev.raptorpack.dashboard) || exit 1
 resize "$DASH" 140 39
 capture dashboard "$SNAP/dashboard" "$DASH" "LAST ACTIVITY" dashboard
 photograph dashboard dashboard
+
+FORM=$(rx "do" -s "$S" -e "
+local v = rex.call('session.view', { session_id = '$S' })
+local r, err = rex.call('session.new_layer', { session_id = '$S', window_id = (v.view or v).active_window_id,
+	focus = false, bounds = { x = 0.1, y = 0.1, w = 0.8, h = 0.8 },
+	layout = { block = { flavor = 'dev.raptorpack.question', options = { name = 'q1', session_id = '$S', back = '$shell' } } } })
+print(r and r.block_ids[1] or error(err))") || exit 1
+resize "$FORM" 76 15
+capture dashboard "$SNAP/dashboard" "$FORM" "Type something else" question
+photograph question question
 
 press "$S" "$DASH" tab
 press "$S" "$DASH" arrow_down
