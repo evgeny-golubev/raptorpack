@@ -248,6 +248,9 @@ func (p *ponds) update(ctx context.Context) (again bool) {
 		if err == nil {
 			p.auto[block] = true
 		}
+		if notLoaded(err) {
+			continue
+		}
 		if refused(err, rex.CodeNotFound) || errors.Is(err, rex.ErrDisconnected) {
 			p.tries[id]++ // another pane that opened at once can have replaced the anchor
 		} else {

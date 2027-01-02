@@ -422,6 +422,22 @@ func TestPondTriesAgain(t *testing.T) {
 	}
 }
 
+func TestPondWaitsForOurLua(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, pondAgent(7))
+	d := startPonds(t, s, p, pondConfig)
+	d.sidecarTrial.look(a)
+	s.Unload(true)
+	for range sidecarTries + 2 {
+		d.update(testContext(t))
+	}
+	s.Unload(false)
+	d.look(a)
+	if d.strip(tab) == "" {
+		t.Error("no strip once Rex has loaded it")
+	}
+}
+
 func TestPondToggleFailures(t *testing.T) {
 	s, p, session, tab, a, _ := sidecarTab1(t)
 	s.SetProcess(a, pondAgent(7))

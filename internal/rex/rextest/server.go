@@ -43,6 +43,7 @@ type Server struct {
 	calls    []Call
 	before   map[string]func()
 	refusals map[refused]string
+	unloaded bool // our Lua, and so its block types
 	answers  map[string][]any
 	noInput  bool
 	plugins  []rex.Plugin
@@ -151,6 +152,13 @@ func (s *Server) Refuse(method, id, code string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refusals[refused{method, id}] = code
+}
+
+// Unload makes opening a block fail, as before Rex has loaded our Lua, or ends that.
+func (s *Server) Unload(unloaded bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unloaded = unloaded
 }
 
 // Answer gives the next calls of a method these results, one each. Without any left it
@@ -482,6 +490,9 @@ func (s *Server) answer(c *conn, method string, payload json.RawMessage) (string
 	id := p.BlockID
 	if id == "" {
 		id = p.SessionID
+	}
+	if s.unloaded && call.Method == "session.new_split" {
+		return call.Method, nil, refuse(rex.CodeNotFound, "block flavor not found: %q", "dev.raptorpack.sidecar")
 	}
 	if code := s.refusals[refused{call.Method, id}]; code != "" {
 		return call.Method, nil, refuse(code, "the test refuses %s", call.Method)

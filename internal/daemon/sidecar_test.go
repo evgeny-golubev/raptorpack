@@ -530,6 +530,32 @@ func TestChangedSettings(t *testing.T) {
 	}
 }
 
+func TestSidecarWaitsForOurLua(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	s.Unload(true)
+	for range sidecarTries + 2 {
+		d.look(a)
+	}
+	if d.own(tab) != "" {
+		t.Error("a sidecar without its block type")
+	}
+	s.Unload(false)
+	d.look(a)
+	block, calls := d.own(tab), len(s.Calls("session.new_split"))
+	if block == "" {
+		t.Error("no sidecar once Rex has loaded it")
+	}
+	d.look(a)
+	if d.own(tab) != block || len(s.Calls("session.new_split")) != calls {
+		t.Error("opened another one")
+	}
+	if n := strings.Count(d.logs.String(), "no sidecar opened in"); n != 1 {
+		t.Errorf("logged %d times: %s", n, d.logs)
+	}
+}
+
 func TestSidecarThatCantOpen(t *testing.T) {
 	s, p, session, tab, a, b := sidecarTab1(t)
 	s.SetProcess(a, program(7, "claude", "/src"))

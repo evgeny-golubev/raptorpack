@@ -411,6 +411,9 @@ func (s *sidecars) update(ctx context.Context) {
 		if err == nil {
 			s.auto[block], ours[block] = true, uiPane{Session: l.tabs[id].session, Tab: id}
 		}
+		if notLoaded(err) {
+			continue
+		}
 		if refused(err, rex.CodeNotFound) || errors.Is(err, rex.ErrDisconnected) {
 			s.tries[id]++ // another pane that opened at once can have replaced the anchor
 		} else {

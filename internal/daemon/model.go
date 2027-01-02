@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -572,6 +573,11 @@ func (m *model) pluginPID(ctx context.Context) (int, error) {
 func refused(err error, codes ...string) bool {
 	refusal, ok := errors.AsType[*rex.Error](err)
 	return ok && slices.Contains(codes, refusal.Code)
+}
+
+// notLoaded tells that Rex hasn't loaded our Lua yet, as just after setup.
+func notLoaded(err error) bool {
+	return refused(err, rex.CodeNotFound) && strings.Contains(err.Error(), "block flavor not found")
 }
 
 // gone tells that Rex no longer has the session or pane.

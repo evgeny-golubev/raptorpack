@@ -20,6 +20,8 @@ shows yours. On preview.4, stay on 2.9.0. Then update RaptorPack.
   still work.
 - **Writing a message from the Dashboard, adding a task and answering a request** work on
   preview.5 too. Rex had renamed an option of its text field.
+- **Every tab gets its sidecar after an update.** The daemon gave up when it was faster than
+  Rex at loading the new panels.
 - **Setup and `doctor` tell you when Rex is too old,** instead of installing panels that
   can't open.
 
