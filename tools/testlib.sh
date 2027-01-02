@@ -223,13 +223,20 @@ local _, err = rex.call('block.event', { session_id = '$1', block_id = '$2', eve
 if err then error(err) end" >/dev/null
 }
 
-# Presses key $3 in block $2 of session $1; a character key needs its text
-# in $4, and $5 has the modifiers.
+# Presses key $3 in block $2 of session $1, as the app does; $5 has the
+# modifiers. A key that no US keyboard has is `unidentified`, with its text in $4.
 press() {
-	rx "do" -s "$1" -e "
-local _, err = rex.call('block.event', { session_id = '$1', block_id = '$2', event = { type = 'key', payload = {
-	key = '$3', mods = '${5:-}', consumed_mods = '', text = '${4:-}', unshifted_codepoint = 0, composing = false, action = 'press' } } })
+	case $3 in
+	unidentified)
+		rx "do" -s "$1" -e "
+local _, err = rex.call('client.key', { session_id = '$1', block_id = '$2', key = {
+	key = '$3', mods = '', consumed_mods = '', text = '$4', unshifted_codepoint = 0, composing = false, action = 'press' } })
 if err then error(err) end" >/dev/null
+		;;
+	[[:upper:]]) rx send-key -s "$1" -b "$2" "shift+$3" ;;
+	page_*) rx send-key -s "$1" -b "$2" "page${3#page_}" ;;
+	*) rx send-key -s "$1" -b "$2" "${5:+$5+}${3#arrow_}" ;;
+	esac
 }
 
 now_ms() {

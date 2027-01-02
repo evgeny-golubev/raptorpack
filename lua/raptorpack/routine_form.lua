@@ -860,6 +860,7 @@ M.type = {
 	key = function(self, ev)
 		press(self, ev.key, ev)
 		self:redraw()
+		return true
 	end,
 	on = {
 		paste = function(self, ev)

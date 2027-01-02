@@ -332,22 +332,19 @@ smoke_fed_settings() {
 	return "$ok"
 }
 
-# A key that init.lua binds to the sidecar's `press` acts as the sidecar's own,
-# from Rex Server 1.1.0-preview.4 on.
+# A key that init.lua binds to the sidecar's `press` acts as the sidecar's own.
 smoke_rebound_key() {
-	rx block types --json | grep -q '"action": *"sidecar_press"' || {
-		echo "skipped: this Rex Server has no keys for block methods"
-		return 0
-	}
 	init=$HOME/.config/rex/init.lua
 	cp "$init" "$N/init.lua.before" || return 1
 	echo 'rex.bind("n", "dev.raptorpack.sidecar_press", { key = "," })' >>"$init"
+	echo 'rex.unbind("x", "dev.raptorpack.sidecar_key_x")' >>"$init"
 	rx config reload >/dev/null &&
 		rx "do" -s "$S" -e "
 local _, err = rex.call('client.key', { session_id = '$S', block_id = '$SIDE', key = {
 	key = 'key_n', mods = '', consumed_mods = '', text = 'n', unshifted_codepoint = 0, composing = false, action = 'press' } })
 if err then error(err) end" >/dev/null &&
-		wait_capture "$SIDE" "SETTINGS"
+		wait_capture "$SIDE" "SETTINGS" &&
+		rx block inspect "$SIDE" | grep -q 'Selected  *dev.raptorpack.sidecar_key_x'
 	ok=$?
 	cp "$N/init.lua.before" "$init" && rx config reload >/dev/null || return 1
 	press "$S" "$SIDE" escape || return 1

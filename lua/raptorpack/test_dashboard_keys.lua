@@ -208,10 +208,25 @@ local function ready()
 	return b
 end
 
+--- Sends a key as Rex does: to `key`, and to its action if that leaves it.
+local function send_key(b, name)
+	if st.def.key and st.def.key(b, { key = name }) then
+		return
+	end
+	local method = st.def.methods.dashboard_press
+	for _, action in pairs(method.actions) do
+		if action.keys[1] == name or action.keys[2] == name then
+			method.run(b, action.args)
+			return
+		end
+	end
+	error("nothing takes the key " .. name)
+end
+
 --- Presses each key in turn, drawing and running its task after each.
 local function press(b, ...)
 	for _, name in ipairs({ ... }) do
-		st.def.keys[name](b)
+		send_key(b, name)
 		run()
 		draw(b)
 	end
@@ -329,7 +344,7 @@ end
 function tests.brackets_bring_the_box_into_view()
 	local b = ready()
 	local function at(key, title)
-		st.def.keys[key](b)
+		send_key(b, key)
 		has(draw(b, 80, 16), title)
 	end
 	at("]", "╭ ROUTINES")
@@ -406,7 +421,7 @@ function tests.settings_changes_wait_for_each_other()
 	local b = ready()
 	press(b, ",")
 	for _, name in ipairs({ "space", "down", "right" }) do
-		st.def.keys[name](b)
+		send_key(b, name)
 	end
 	run()
 	equal(st.runs[1], "settings set sidecar.auto_show false timeout=nil", "the first")
@@ -539,7 +554,7 @@ function tests.routines_box_keys()
 	press(b, "]")
 	equal(b.state.focus, "routines", "after TABS")
 	press(b, "r")
-	st.def.keys.space(b)
+	send_key(b, "space")
 	run()
 	equal(#st.runs, 0, "none is selected yet")
 	equal(b.cache.away, true, "Space pages down")
@@ -663,7 +678,7 @@ end
 function tests.a_page_switch_ends_a_double_click()
 	local b = ready()
 	click(b, "● Triage", 160, 45, function()
-		st.def.keys.tab(b)
+		send_key(b, "tab")
 		draw(b, 160)
 	end)
 	equal(b.state.page, "routines", "the page")
@@ -721,7 +736,7 @@ function tests.only_a_click_near_the_first_one_is_its_second()
 	got, _, now = clicked(function() end, 12)
 	equal(got, now, "farther away")
 	got, _, now = clicked(function(b)
-		st.def.keys.up(b)
+		send_key(b, "up")
 	end, 5)
 	equal(got, now, "after a key")
 	got, _, now = clicked(function(b)
@@ -853,7 +868,7 @@ function tests.pages_scroll_the_focused_chat()
 	press(b, "pagedown", "pagedown")
 	equal(o.scroll, 0, "PgDn, not below the newest")
 	press(b, "z")
-	st.def.keys.pagedown(b)
+	send_key(b, "pagedown")
 	equal(b.cache.away, true, "a folded CHAT: the page")
 end
 
@@ -897,7 +912,7 @@ end
 
 function tests.a_key_brings_the_selection_back()
 	local b = ready()
-	st.def.keys.pagedown(b)
+	send_key(b, "pagedown")
 	equal(b.cache.away, true, "scrolled away")
 	press(b, "right")
 	equal(b.cache.away, false, "a walk shows the selected card")
@@ -907,8 +922,8 @@ function tests.enter_goes_to_the_agent()
 	local b = ready()
 	press(b, "right", "enter")
 	equal(st.runs[1], "focus --agent block:2 --dashboard dash timeout=5", "the call")
-	st.def.keys.enter(b)
-	st.def.keys.enter(b)
+	send_key(b, "enter")
+	send_key(b, "enter")
 	run()
 	equal(#st.runs, 2, "one call at a time")
 	press(b, "]", "]", "enter")
@@ -1093,11 +1108,11 @@ function tests.m_sends_a_message()
 		return answer
 	end
 	b.state.selected = "block:3"
-	st.def.keys.m(b)
+	send_key(b, "m")
 	equal(#asked, 0, "the input is asked in a task")
 	run()
 	equal(asked[1].title, "Message to claude-2", "input title")
-	equal(asked[1].text, "", "input text")
+	equal(asked[1].text, nil, "Rex refuses this field")
 	equal(st.runs[1], "message --dashboard dash --agent block:3 -- " .. answer .. " timeout=nil", "the call")
 	has(draw(b), "\n! Sent to claude-2\n")
 	b.state.selected, b.state.focus = "block:4", "chat"
@@ -1177,7 +1192,7 @@ function tests.q_and_escape_close()
 	equal(st.runs[1], "dashboard close --block dash timeout=5", "q")
 	equal(st.runs[2], st.runs[1], "Esc")
 	st.ok = false
-	st.def.keys.q(b)
+	send_key(b, "q")
 	st.def.close(b)
 	run()
 	equal(b.cache.toast, nil, "no toast once closed")
@@ -1224,9 +1239,9 @@ function tests.press_method_runs_the_keys()
 	local b = ready()
 	local method = st.def.methods.dashboard_press
 	local titles = {}
-	for _, k in ipairs(method.keys) do
-		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
-		titles[k.key] = k.title
+	equal(st.def.keys, nil, "Rex refuses a block type with a keys table")
+	for _, action in pairs(method.actions) do
+		titles[action.keys[1]] = action.title
 	end
 	for _, key in ipairs({
 		",",

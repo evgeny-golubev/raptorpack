@@ -291,7 +291,7 @@ function M.ask_text(self, title, hint, done)
 		return
 	end
 	self:after(0, function()
-		local text, err = self:input({ title = title, text = "" })
+		local text, err = self:input({ title = title })
 		if self.cache.closed then
 			return
 		end
@@ -899,37 +899,6 @@ local function press(self, name)
 	end
 end
 
--- No catch-all key exists, so every key a tab may use is declared.
-local key_names = {
-	"tab",
-	"shift+tab",
-	"enter",
-	"escape",
-	"space",
-	"backspace",
-	"delete",
-	"up",
-	"down",
-	"left",
-	"right",
-	"pageup",
-	"pagedown",
-	"home",
-	"end",
-}
-for ch in
-	("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]?/-+=,.;:'\"`~!@#$%^&*(){}|<>_\\"):gmatch(".")
-do
-	key_names[#key_names + 1] = ch
-end
-local keys = {}
-for _, name in ipairs(key_names) do
-	keys[name] = function(self)
-		self.cache.click = nil
-		press(self, name)
-	end
-end
-
 -- What a key does depends on the tab: these name its main use.
 local bindable = {
 	{ "tab", "Next Tab" },
@@ -952,6 +921,7 @@ local bindable = {
 	{ "left", "Previous Scope or Value" },
 	{ "right", "Next Scope or Value" },
 	{ "t", "List or Tree of Changes" },
+	{ "L", "Next Task List" },
 	{ "a", "Add Task or Prompt" },
 	{ "/", "Search Prompts" },
 	{ "s", "Send Prompt" },
@@ -961,6 +931,13 @@ local bindable = {
 	{ "home", "Scroll to Top" },
 	{ "end", "Scroll to Bottom" },
 }
+local keys = {}
+for _, k in ipairs(bindable) do
+	keys[k[1]] = function(self)
+		self.cache.click = nil
+		press(self, k[1])
+	end
+end
 
 --- True while the shown turn (`turn.at` without `ms`), one of its
 --- subagents, a Hub run it opened (`external`) or Autopilot's clock runs.
@@ -1155,12 +1132,13 @@ M.type = {
 			end
 		end
 	end,
-	keys = keys,
-	-- Only for a search in other scripts, as `keys` has all others.
+	-- Rex asks this before the actions: a search takes every key.
 	key = function(self, ev)
 		local t, _, ts = active(self)
-		if t and t.module == "tab_prompts" and ts.typing and #ev.key > 1 and not keys[ev.key] then
+		if t and t.module == "tab_prompts" and ts.typing and not self.cache.page then
+			self.cache.click = nil
 			press(self, ev.key)
+			return true
 		end
 	end,
 	on = {
@@ -1249,7 +1227,7 @@ M.type = {
 		end,
 	},
 	methods = {
-		sidecar_press = block_keys.method("Press a Sidecar Key", bindable, keys),
+		sidecar_press = block_keys.method("sidecar", "Press a Sidecar Key", bindable, keys),
 		state = function(self)
 			return {
 				window = self.cache.window,

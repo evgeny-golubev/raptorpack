@@ -261,8 +261,23 @@ local function argvs()
 	return table.concat(out, "|")
 end
 
+--- Sends a key as Rex does: to `key`, and to its action if that leaves it.
+local function send_key(b, name)
+	if st.def.key and st.def.key(b, { key = name }) then
+		return
+	end
+	local method = st.def.methods.sidecar_press
+	for _, action in pairs(method.actions) do
+		if action.keys[1] == name or action.keys[2] == name then
+			method.run(b, action.args)
+			return
+		end
+	end
+	error("nothing takes the key " .. name)
+end
+
 local function press(b, name)
-	st.def.keys[name](b)
+	send_key(b, name)
 end
 
 --- A ready sidecar showing two_agents with a third member, block:3.
@@ -390,11 +405,11 @@ function tests.schema_and_link_banners()
 	end)
 	poll()
 	has(draw(b), "RaptorPack updated: restart the plugin", "schema banner")
-	st.def.keys[","](b)
+	send_key(b, ",")
 	local header = draw(b):match("^[^\n]*")
 	equal(header:find("demo", 1, true), nil, "the page's header reads data of another schema")
 	equal(draw(b, 0), "", "the page in no width")
-	st.def.keys.escape(b)
+	send_key(b, "escape")
 	publish(12, 102, function(env)
 		env.rex_link = false
 	end)
@@ -415,11 +430,11 @@ function tests.gear_opens_and_closes_the_page()
 	draw(b, 0)
 	click(b, 1, 1)
 	equal(b.cache.page, nil, "a click after a draw in no width")
-	st.def.keys[","](b)
+	send_key(b, ",")
 	has(draw(b), "SETTINGS", "comma opens")
-	st.def.keys.escape(b)
+	send_key(b, "escape")
 	equal(b.cache.page, nil, "escape closes")
-	st.def.keys.tab(b)
+	send_key(b, "tab")
 	equal(b.cache.page, nil, "one tab: tab does nothing")
 end
 
@@ -699,20 +714,25 @@ function tests.brackets_pick_a_box_and_z_folds_it()
 	equal(b.cache.focus, boxes[1], "[ stops at the first")
 end
 
-function tests.declares_v3_keys()
-	fake_rex()
-	for _, name in ipairs({ "tab", "shift+tab", "enter", "escape", "space", "pageup", "end", "z", "[", "]", ",", "q" }) do
-		equal(type(st.def.keys[name]), "function", "key " .. name)
+function tests.leaves_keys_to_rex()
+	local b = ready()
+	equal(st.def.keys, nil, "Rex refuses a block type with a keys table")
+	for _, name in ipairs({ ",", "q", "n", "f5" }) do
+		equal(st.def.key(b, { key = name }), nil, name .. " is for the actions and the user's own")
 	end
 end
 
 function tests.press_method_runs_the_keys()
 	local b = ready()
 	local method = st.def.methods.sidecar_press
-	for _, k in ipairs(method.keys) do
-		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
-		equal(k.args.key, k.key, "its argument")
+	local names = {}
+	for name, action in pairs(method.actions) do
+		equal(name:match("^sidecar_key_[a-z_]+$"), name, "a name that Rex takes")
+		equal(action.args.key, action.keys[1], "its argument")
+		names[action.keys[1]] = name
 	end
+	equal(names.a, "sidecar_key_a", "a")
+	equal(names.A, "sidecar_key_shift_a", "A is another action")
 	method.run(b, { key = "," })
 	equal(b.cache.page ~= nil, true, ", opens the settings")
 	method.run(b, { key = "escape" })
@@ -1130,7 +1150,7 @@ function tests.tasks_a_asks_for_the_text()
 	equal(#asked, 0, "the input is asked in a task")
 	run()
 	equal(asked[1].title, "New task", "input title")
-	equal(asked[1].text, "", "input text")
+	equal(asked[1].text, nil, "Rex refuses this field")
 	run()
 	equal(argvs(), "tasks list --cached|tasks add Buy milk", "add argv")
 	equal(#st.started[2].argv, 4, "the text is one argument")
@@ -1277,7 +1297,7 @@ function tests.held_enter_and_click_answer()
 	equal(#asked, 0, "the input is asked in a task")
 	run()
 	equal(asked[1].title, "Answer request 5", "input title")
-	equal(asked[1].text, "", "input text")
+	equal(asked[1].text, nil, "Rex refuses this field")
 	run()
 	equal(argvs(), "answer --sidecar side -- 5 yes", "answer argv")
 	equal(st.started[1].timeout, 5, "the talk limit")
@@ -2103,7 +2123,7 @@ function tests.only_a_click_near_the_first_one_is_its_second()
 		["one cell beside it"] = false,
 		["farther away"] = function() end,
 		["after a key"] = function(b)
-			st.def.keys.a(b)
+			send_key(b, "a")
 		end,
 		["after the wheel"] = function(b)
 			st.def.on.mouse(b, { kind = "wheel", dy = 0, x = 5, y = 5 })
@@ -2159,7 +2179,7 @@ local function settings_open(change)
 		publish(11, 101, change)
 		poll()
 	end
-	st.def.keys[","](b)
+	send_key(b, ",")
 	draw(b)
 	return b
 end

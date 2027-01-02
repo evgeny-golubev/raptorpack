@@ -397,11 +397,6 @@ own_keys.escape = function(self)
 	end
 end
 
-local letters = { k = "up", j = "down", h = "left", l = "right" }
-for letter, arrow in pairs(letters) do
-	own_keys[letter] = own_keys[arrow]
-end
-
 --- A page's scroll step: its rows less one, at least 1.
 local function step_of(rows)
 	return math.max(1, (rows or 1) - 1)
@@ -451,9 +446,8 @@ local scroll_keys = {
 
 --- The Settings page's keys come first while it shows, then the Routines page's.
 local function press(self, name)
-	local key = letters[name] or name
-	local setting = self.cache.settings and settings_page.keys[key]
-	local routines = not self.cache.settings and self.state.page == "routines" and routines_page.keys[key]
+	local setting = self.cache.settings and settings_page.keys[name]
+	local routines = not self.cache.settings and self.state.page == "routines" and routines_page.keys[name]
 	if setting then
 		set(self, setting(self.cache.settings, (data(self) or {}).settings))
 	elseif routines then
@@ -484,10 +478,10 @@ local bindable = {
 	{ "[", "Previous Box" },
 	{ "]", "Next Box" },
 	{ "z", "Fold Box" },
-	{ "up", "Select Previous" },
-	{ "down", "Select Next" },
-	{ "left", "Previous Agent or Leave Runs" },
-	{ "right", "Next Agent or Runs of Routine" },
+	{ "up", "Select Previous", "k" },
+	{ "down", "Select Next", "j" },
+	{ "left", "Previous Agent or Leave Runs", "h" },
+	{ "right", "Next Agent or Runs of Routine", "l" },
 	{ "enter", "Open Selected, Answer Question or Go to Agent" },
 	{ "o", "Go to Agent" },
 	{ "space", "Switch Routine On or Off or Page Down" },
@@ -503,6 +497,7 @@ local bindable = {
 	{ "escape", "Close Settings or Dashboard" },
 	{ "pageup", "Page Up" },
 	{ "pagedown", "Page Down" },
+	{ "b", "Dashboard Page Up" },
 	{ "g", "Scroll to Top" },
 }
 
@@ -614,7 +609,6 @@ M.type = {
 			end
 		end
 	end,
-	keys = keys,
 	on = {
 		mouse = function(self, ev)
 			if ev and ev.kind == "wheel" and ev.dy then
@@ -648,7 +642,7 @@ M.type = {
 		end,
 	},
 	methods = {
-		dashboard_press = block_keys.method("Press a Dashboard Key", bindable, keys),
+		dashboard_press = block_keys.method("dashboard", "Press a Dashboard Key", bindable, keys),
 		state = function(self)
 			return {
 				session = self.state.own_session,

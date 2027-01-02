@@ -377,12 +377,27 @@ function tests.ticks_redraw_and_find_the_session()
 	equal(b.redraws, redraws + 1, "a tick redraws the ages")
 end
 
+--- Sends a key as Rex does: to `key`, and to its action if that leaves it.
+local function send_key(b, name)
+	if st.def.key and st.def.key(b, { key = name }) then
+		return
+	end
+	local method = st.def.methods.dashboard_press
+	for _, action in pairs(method.actions) do
+		if action.keys[1] == name or action.keys[2] == name then
+			method.run(b, action.args)
+			return
+		end
+	end
+	error("nothing takes the key " .. name)
+end
+
 function tests.keys_and_wheel_scroll()
 	local b = ready()
 	b.state.selected = "block:6"
 	draw(b, 80, 16)
 	local function press(name)
-		st.def.keys[name](b)
+		send_key(b, name)
 		draw(b, 80, 16)
 		return b.cache.scroll
 	end
