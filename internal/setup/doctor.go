@@ -129,7 +129,7 @@ func Doctor(ctx context.Context, env Env, version string) Report {
 		if this == "" {
 			this = "an older one"
 		}
-		r.problem("RaptorPack needs Rex Server 1.1 or newer; this is "+this, "Update Rex, then restart its server.")
+		r.problem("RaptorPack needs Rex Server 1.1.0-preview.5 or newer; this is "+this, "Update Rex, then restart its server.")
 	case found.plugin && !env.Paths.Moved():
 		r.checkPlugin(plugins, found)
 	}

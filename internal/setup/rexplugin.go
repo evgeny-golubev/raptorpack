@@ -25,8 +25,9 @@ var luaTokens = regexp.MustCompile(`(?s)` + strings.Join([]string{
 // luaTokens doesn't know these, and would take what is in them for code.
 var luaLongBracket = regexp.MustCompile(`\[={3,}\[`)
 
-// rexRevisionNeeded is the API revision of Rex Server 1.1.
-const rexRevisionNeeded = 64
+// rexRevisionNeeded is the API revision of Rex Server 1.1.0-preview.5, the first
+// that takes the blocks' keys as actions.
+const rexRevisionNeeded = 77
 
 const longBracket = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
 
@@ -56,9 +57,9 @@ func rexPlugin(env Env) Item {
 	if reason == "" {
 		revision, err := env.RexRevision()
 		if err != nil {
-			it.unchecked = "Setup can't check that Rex Server is 1.1 or later, which the Rex plugin needs: " + err.Error()
+			it.unchecked = "Setup can't check that Rex Server is 1.1.0-preview.5 or later, which the Rex plugin needs: " + err.Error()
 		} else if revision < rexRevisionNeeded {
-			reason = "Rex Server is older than 1.1, which the Rex plugin needs. Update Rex, then run setup again"
+			reason = "Rex Server is older than 1.1.0-preview.5, which the Rex plugin needs. Update Rex, then run setup again"
 		}
 	}
 	if reason != "" {

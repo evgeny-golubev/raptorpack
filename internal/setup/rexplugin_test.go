@@ -478,7 +478,7 @@ func TestRexPluginUnavailable(t *testing.T) {
 		prepare func(h itemHome)
 		reason  string
 	}{
-		"an old Rex Server": {func(h itemHome) { doctorRex(h.t).BeRex101() }, "Rex Server is older than 1.1"},
+		"an old Rex Server": {func(h itemHome) { doctorRex(h.t).BeRex101() }, "Rex Server is older than 1.1.0-preview.5"},
 		"a folder that isn't listed": {func(h itemHome) { editPut(h.t, filepath.Join(h.LuaPlugin(), "mine.lua"), "mine", 0o644) },
 			"extensions/raptorpack is there already, and "},
 		"a link that isn't listed": {func(h itemHome) { h.link("elsewhere", h.LuaPlugin()) }, "doesn't list it: move it away first"},
@@ -622,7 +622,7 @@ func TestRexPluginBesideItsBackups(t *testing.T) {
 }
 
 func TestRexPluginChecksTheServer(t *testing.T) {
-	const unknown = "Setup can't check that Rex Server is 1.1 or later"
+	const unknown = "Setup can't check that Rex Server is 1.1.0-preview.5 or later"
 	h := newItemHome(t)
 	out, err := h.setup("", SetupOptions{DryRun: true, Only: []string{"rex-plugin"}})
 	runWant(t, out, err, unknown)

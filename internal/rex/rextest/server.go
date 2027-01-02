@@ -247,7 +247,7 @@ func (s *Server) revision() int {
 	if s.noInput {
 		return 31
 	}
-	return 64
+	return 77
 }
 
 func (s *Server) newID(kind string) string {

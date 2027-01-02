@@ -672,7 +672,7 @@ func TestRefreshKeeps20(t *testing.T) {
 			h.edit(h.init, "theirs()", "require(\"extensions.rex-flow\")")
 		}, "Rex plugin is left alone, since it needs Switch from 1.x (not installed). Run `raptorpack setup --only rex-plugin,switch-from-1x`\n"},
 		"an old Rex Server": {func(h *reloadHome) { h.rex.BeRex101() },
-			"Rex plugin: can't be changed and stays as it is: Rex Server is older than 1.1, which the Rex plugin needs. Update Rex, then run setup again\n"},
+			"Rex plugin: can't be changed and stays as it is: Rex Server is older than 1.1.0-preview.5, which the Rex plugin needs. Update Rex, then run setup again\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newReloadHome(t)

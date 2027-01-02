@@ -128,7 +128,7 @@ func TestDoctorHealthy(t *testing.T) {
 	if !r.Daemon.Running || r.Daemon.Version != doctorVersion {
 		t.Errorf("daemon %+v", r.Daemon)
 	}
-	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 64 {
+	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 77 {
 		t.Errorf("rex %+v", r.Rex)
 	}
 	for _, id := range items {
@@ -153,7 +153,7 @@ func TestDoctorNothingInstalled(t *testing.T) {
 	if r.Daemon != (DaemonReport{}) || len(r.Hints) > 0 {
 		t.Errorf("daemon %+v, hints %q", r.Daemon, r.Hints)
 	}
-	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 64 {
+	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 77 {
 		t.Errorf("rex %+v", r.Rex)
 	}
 	if calls := s.Calls(); len(calls) != 2 || calls[0].Method != "server.version" || calls[1].Method != "server.status" {
@@ -305,7 +305,7 @@ func TestDoctorSettings(t *testing.T) {
 }
 
 func TestDoctorOldRexServer(t *testing.T) {
-	tooOld := [2]string{"RaptorPack needs Rex Server 1.1 or newer; this is 1.0.1", "Update Rex, then restart its server."}
+	tooOld := [2]string{"RaptorPack needs Rex Server 1.1.0-preview.5 or newer; this is 1.0.1", "Update Rex, then restart its server."}
 	t.Run("its own connection", func(t *testing.T) {
 		h := newItemHome(t)
 		doctorRex(t).BeRex101()
