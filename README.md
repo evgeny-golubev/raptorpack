@@ -11,12 +11,12 @@ better home for coding agents on macOS. It works with
 [Grok](https://docs.grok.com/build/overview) (`grok`), which replaces Cursor's CLI.
 
 > [!IMPORTANT]
-> **RaptorPack 2.8 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> **RaptorPack 2.9.1 needs Rex Server 1.1.0-preview.5 or later,** which isn't in a stable Rex
 > yet. Rex for Mac 1.0.2 has Rex Server 1.0.1. `rex server status` shows your version.
 >
 > - **On the stable Rex, use RaptorPack 2.0.0.**
->   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs 2.8.
-> - **For 2.8,** choose the Snapshot channel in Rex's settings. On an older server, setup
+>   [How to install it](#on-the-stable-rex-raptorpack-200). Homebrew installs the newest.
+> - **For 2.9.1,** choose the Snapshot channel in Rex's settings. On an older server, setup
 >   leaves the Rex plugin out and tells you to update Rex.
 >
 > **Still on rex-extensions 1.x?** `main` is RaptorPack now, so a `git pull` in
@@ -78,7 +78,7 @@ installs it. If you download the binary yourself from the
 **Requirements:**
 
 - macOS on Apple silicon or Intel.
-- Rex Server 1.1 or later. For an older one, see
+- Rex Server 1.1.0-preview.5 or later. For an older one, see
   [RaptorPack 2.0.0](#on-the-stable-rex-raptorpack-200).
 - The CLI of each agent you use. The hooks for Claude Code need Claude Code
   2.1.69 or later.
@@ -111,8 +111,8 @@ Keep the folder: the hooks run the program in it.
   the Dashboard, the crabs and the hooks work.
 - **What 2.0.0 lacks:** routines, coming back after a restart, and the newer Dashboard. See
   [its README](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/README.md).
-- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1: it installs 2.8.
-- **The Claude Code plugin:** leave it off in setup's list, which would give you 2.8's.
+- **Don't run `raptorpack update`** until your Rex has Rex Server 1.1.0-preview.5: it installs the newest.
+- **The Claude Code plugin:** leave it off in setup's list, which would give you the newest one's.
   Add 2.0.0's yourself:
 
   ```sh
@@ -214,7 +214,7 @@ The last row of Session shows `? help` and the keys for what is selected. Click 
 open the list.
 
 To use another key, bind it in `~/.config/rex/init.lua` to the one it stands for,
-and run `rex config reload`. This needs Rex Server 1.1.0-preview.4 or later:
+and run `rex config reload`:
 
 ```lua
 rex.bind("n", "dev.raptorpack.sidecar_press", { key = "tab" })
@@ -773,7 +773,7 @@ claude plugin install rex-skill-eval@rex-extensions
 
 ## Coming from 2.0
 
-Update Rex first: 2.8 needs Rex Server 1.1 or later, and its sidecar doesn't work
+Update Rex first: 2.9.1 needs Rex Server 1.1.0-preview.5 or later, and its sidecar doesn't work
 on an older one. Until you can, stay on 2.0.0. Then:
 
 ```sh
@@ -848,7 +848,7 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | Symptom | What to check |
 | --- | --- |
 | No sidecar appears | Run `raptorpack doctor`, which checks the Rex plugin and the daemon, and do what it says. The agent must run in a split, not a float. Check auto-show in the settings, or run **RaptorPack: Toggle Sidecar** |
-| Setup leaves the Rex plugin out | Setup says why. Most often Rex Server is older than 1.1: update Rex, then run `raptorpack setup` again |
+| Setup leaves the Rex plugin out | Setup says why. Most often Rex Server is older than 1.1.0-preview.5: update Rex, then run `raptorpack setup` again |
 | The sidecar says "reconnecting…" and stays so | The daemon doesn't run. Run `raptorpack doctor` |
 | "RaptorPack updated: restart the plugin", or a command says that the daemon is another version | An update wasn't finished. Run `raptorpack setup` |
 | An agent doesn't get questions | Restart it after setup. In Codex, trust the hooks with `/hooks`, and start it as `codex --no-daemon` |
@@ -951,7 +951,7 @@ hook files. The tests never reach the real Rex, your home folder, an agent CLI
 or the network. [Developing RaptorPack →](docs/raptorpack/developing.md)
 
 `make check-server`, `make check-e2e` and `make check-setup` run the Lua tests, an
-end-to-end run, and setup to uninstall. They use a throwaway Rex Server 1.1 and
+end-to-end run, and setup to uninstall. They use a throwaway Rex Server 1.1.0-preview.5 and
 home folder, never yours. Two tests run by hand, from the repository root:
 
 ```sh

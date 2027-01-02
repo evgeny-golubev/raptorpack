@@ -3,6 +3,26 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.9.1 — 2027-01-02
+
+The sidecar and the Dashboard work on Rex Server 1.1.0-preview.5 again.
+
+### What to do
+
+Update Rex first: 2.9.1 needs **Rex Server 1.1.0-preview.5** or later. `rex server status`
+shows yours. On preview.4, stay on 2.9.0. Then update RaptorPack.
+
+### Fixes
+
+- **The sidecar and the Dashboard didn't open on Rex Server 1.1.0-preview.5.** Their panes said
+  "the block waits for creator dev.raptorpack". That Rex takes a block's keys in a new
+  form only, and RaptorPack now uses it. Your own `rex.bind` and `rex.unbind` lines for the keys
+  still work.
+- **Writing a message from the Dashboard, adding a task and answering a request** work on
+  preview.5 too. Rex had renamed an option of its text field.
+- **Setup and `doctor` tell you when Rex is too old,** instead of installing panels that
+  can't open.
+
 ## v2.9.0 — 2027-01-01
 
 Answer Claude's questions from the sidecar and the Dashboard, let Autopilot answer them

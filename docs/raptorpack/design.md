@@ -787,7 +787,7 @@ shows only in `doctor`.
 and `dev` in a checkout. When the plugin loads, it writes that to
 `<state>/plugin.loaded`, and `doctor` compares it with the binary's.
 
-**doctor** asks for Rex Server 1.1 and also checks whether Rex runs the plugin and
+**doctor** asks for Rex Server 1.1.0-preview.5 and also checks whether Rex runs the plugin and
 in which version, the snapshots' heartbeats, whether a dev link's checkout is still
 there, and which `raptorpack` a new shell finds. For that it starts the login shell, for
 at most 3 s. `--json` also lists the links in setup's places, with `missing` for one
@@ -1302,7 +1302,8 @@ move to the list's top.
 
 Only `internal/rex` does it. The daemon holds the connection. `doctor` and `setup`
 make one of their own: `doctor` only reads, and `setup` has Rex load the plugin.
-RaptorPack needs Rex Server 1.1 or later. What follows was checked by hand on
+RaptorPack needs Rex Server 1.1.0-preview.5 or later: a block's keys are entries in the
+`actions` of its `press` method, which older ones don't read, and it refuses the older forms. What follows was checked by hand on
 2026-12-15 with 1.0.2-preview.2, and later checks have their date or version:
 
 - Unix socket from `$REX_SERVER` (`unix://`, percent-encoded), else
@@ -1310,7 +1311,7 @@ RaptorPack needs Rex Server 1.1 or later. What follows was checked by hand on
 - WebSocket on `GET /api/control`, subprotocol `rex.control.v1`.
 - First frame `{"type":"hello","api_revision":64,"client":{"name":"raptorpack","label":"raptorpack"}}`.
   The answer is `{"type":"welcome","protocol":"rex.control.v1","api_revision":…,"api_server_revision":…,"limits":{"max_message_bytes":1048576},"client":{"id":…,"reconnect_token":…}}`.
-  The token is a secret: never log it. 64 is Rex Server 1.1's revision, and
+  The token is a secret: never log it. 64 is the revision of the first Rex Server 1.1, 77 that of 1.1.0-preview.5, and
   `server.status` lists `plugins` only from 44.
 - `{"type":"request","id","method","payload"}` gets
   `{"type":"response","id","payload"}` or `{"…","error":{"code","message","status"}}`.
